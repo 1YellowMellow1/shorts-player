@@ -4,7 +4,7 @@ Schlanke, algorithmusfreie Hochkant-Kurzvideo-Web-App (PWA) mit kuratierten YouT
 Es werden **keine Videodateien** lokal gespeichert oder hochgeladen — alle Clips laufen live über die offizielle YouTube IFrame Player API (`youtube-nocookie.com`).
 
 ## Funktionen
-- Kuratierte Themen-Filter: Alle, 🧺 Maschinen, 🔔 Glocken, 🚗 Autos (204 geprüfte 9:16-Shorts, frisch gemischt beim Öffnen)
+- Kuratierte Themen-Filter: Alle, 🧺 Maschinen, 🔔 Glocken, 🚗 Autos (300 geprüfte 9:16-Shorts, frisch gemischt beim Öffnen)
 - Flüssiges Hochkant-Wischkarussell (Live-Mitziehen am Finger), Mausrad & Pfeiltasten
 - Transparentes Schutz-Overlay gegen versehentliches Wegklicken ins offene YouTube
 - Anti-Vorschlag-Auto-Loop: springt kurz vor Clip-Ende automatisch zurück
@@ -15,7 +15,7 @@ Es werden **keine Videodateien** lokal gespeichert oder hochgeladen — alle Cli
 ```bash
 npm start          # Lokaler Testserver auf http://127.0.0.1:3088
 npm test           # Unit-Tests (node --test)
-npm run verify-clips  # Alle 204 Standard-Clips über YouTube-oEmbed prüfen
+npm run verify-clips  # Alle 300 Standard-Clips über YouTube-oEmbed prüfen
 npm run build:publish # Bereinigtes Static-Paket nach dist/ bauen (Zero-Leak-Scan)
 ```
 
