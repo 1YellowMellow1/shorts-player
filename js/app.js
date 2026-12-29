@@ -4,6 +4,7 @@ import {
   extractYouTubeId,
   filterClipsByCategory,
 } from './logic.js';
+import { createWashGame } from './game.js';
 
 const STORAGE_KEY = 'shorts_player_state_v1';
 const HOLD_DURATION_MS = 2500;
@@ -302,6 +303,28 @@ function renderCategoryBar() {
     btn.addEventListener('click', () => selectCategory(cat.id));
     el.categoryBar.appendChild(btn);
   }
+  const gameBtn = document.createElement('button');
+  gameBtn.type = 'button';
+  gameBtn.className = 'cat-btn';
+  gameBtn.id = 'btn-game';
+  gameBtn.setAttribute('aria-label', 'Waschmaschinen-Spiel');
+  gameBtn.title = 'Waschmaschinen-Spiel';
+  gameBtn.appendChild(buildGameIcon());
+  gameBtn.addEventListener('click', () => washGame.open());
+  el.categoryBar.appendChild(gameBtn);
+}
+
+function buildGameIcon() {
+  const svg = svgEl('svg', { viewBox: '0 0 36 36', class: 'cat-svg', 'aria-hidden': 'true' });
+  // Spiele-Controller mit Seifenblasen
+  svgEl('path', { d: 'M10 13 H26 C31 13 34 19 34 25 C34 31 29.5 32 26.5 28.5 L24.5 26 H11.5 L9.5 28.5 C6.5 32 2 31 2 25 C2 19 5 13 10 13 Z', fill: '#a78bfa' }, svg);
+  svgEl('rect', { x: 8.6, y: 16.5, width: 3, height: 9, rx: 1, fill: '#ffffff' }, svg);
+  svgEl('rect', { x: 5.6, y: 19.5, width: 9, height: 3, rx: 1, fill: '#ffffff' }, svg);
+  svgEl('circle', { cx: 25, cy: 18.5, r: 2.1, fill: '#facc15' }, svg);
+  svgEl('circle', { cx: 28.2, cy: 22.6, r: 2.1, fill: '#4ade80' }, svg);
+  svgEl('circle', { cx: 16, cy: 8, r: 3, fill: '#bae6fd' }, svg);
+  svgEl('circle', { cx: 22.5, cy: 5.5, r: 2.2, fill: '#e0f2fe' }, svg);
+  return svg;
 }
 
 function renderPreviewMeta(container, clip) {
@@ -505,6 +528,12 @@ function maskPlayerWhileLoading() {
 function onPlayerStateChange(event) {
   const YTState = window.YT?.PlayerState;
   if (!YTState) return;
+  if (event.data === YTState.PLAYING && washGame.isOpen()) {
+    // Läuft das Video erst nach dem Öffnen des Spiels an: sofort wieder anhalten
+    revealPlayerFrame();
+    pausePlayerSafely();
+    return;
+  }
   if (event.data === YTState.PLAYING) {
     consecutiveErrors = 0;
     isPausedByUser = false;
@@ -1025,6 +1054,27 @@ async function handleAddClip(event) {
   refreshExportText();
 }
 
+/* Waschmaschinen-Spiel: Video anhalten und danach weiterlaufen lassen */
+let resumeAfterGame = false;
+const washGame = createWashGame({
+  root: document.getElementById('game-overlay'),
+  isMuted: () => isMuted,
+  onToggleMute: () => toggleMute(),
+  onOpen: () => {
+    resumeAfterGame = started && !isPausedByUser;
+    pausePlayerSafely();
+  },
+  onClose: () => {
+    if (!resumeAfterGame || !playerReady || !player) return;
+    try {
+      player.playVideo();
+    } catch {
+      playClip(getCurrentClip());
+    }
+  },
+});
+document.getElementById('btn-empty-game').addEventListener('click', () => washGame.open());
+
 /* Events verdrahten */
 el.btnStart.addEventListener('click', () => {
   started = true;
@@ -1177,6 +1227,10 @@ el.touchShield.addEventListener(
 
 // Tastatursteuerung
 document.addEventListener('keydown', (e) => {
+  if (washGame.isOpen()) {
+    if (e.key === 'Escape') washGame.close();
+    return;
+  }
   if (!el.parentModal.classList.contains('hidden') || !el.gateOverlay.classList.contains('hidden')) {
     return;
   }

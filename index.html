@@ -16,6 +16,7 @@
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <link rel="stylesheet" href="./css/styles.css" />
+    <link rel="stylesheet" href="./css/game.css" />
   </head>
   <body>
     <div class="viewport-bg">
@@ -229,7 +230,29 @@
               <button type="button" class="primary-big-btn" id="btn-empty-retry">
                 <span aria-hidden="true">🔁</span> Nochmal versuchen
               </button>
+              <button type="button" class="secondary-big-btn" id="btn-empty-game">
+                <span aria-hidden="true">🎮</span> Waschmaschine spielen
+              </button>
             </div>
+          </section>
+
+          <!-- Waschmaschinen-Spiel (ohne Internet spielbar) -->
+          <section
+            class="game-overlay hidden"
+            id="game-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Waschmaschinen-Spiel"
+          >
+            <div class="game-top">
+              <button type="button" class="game-round-btn" id="game-close" aria-label="Spiel schließen">✕</button>
+              <button type="button" class="game-round-btn" id="game-mute" aria-label="Ton ausschalten">🔊</button>
+            </div>
+            <div class="game-stage" id="game-stage">
+              <canvas id="game-canvas" aria-hidden="true"></canvas>
+              <button type="button" class="game-drum-btn" id="game-drum" aria-label="Trommel"></button>
+            </div>
+            <div class="game-dock" id="game-dock"></div>
           </section>
         </div>
 

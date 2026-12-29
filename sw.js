@@ -1,11 +1,15 @@
-const CACHE_NAME = 'shorts-player-shell-v13';
+const CACHE_NAME = 'shorts-player-shell-v14';
 const APP_SHELL = [
   './',
   './index.html',
   './css/styles.css',
+  './css/game.css',
   './js/app.js',
   './js/clips.js',
   './js/logic.js',
+  './js/game.js',
+  './js/game-logic.js',
+  './js/game-sound.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',

@@ -8,6 +8,7 @@ Es werden **keine Videodateien** lokal gespeichert oder hochgeladen — alle Cli
 - Flüssiges Hochkant-Wischkarussell (Live-Mitziehen am Finger), Mausrad & Pfeiltasten
 - Transparentes Schutz-Overlay gegen versehentliches Wegklicken ins offene YouTube
 - Anti-Vorschlag-Auto-Loop: springt kurz vor Clip-Ende automatisch zurück
+- Waschmaschinen-Spiel (🎮 oben): Wäsche einräumen, Waschmittel wählen, Tür zu, drei Programme, selbst geregeltes Schleudern, Wäscheleine. Ohne Punkte und Zeitdruck, alle Grafiken und Töne entstehen im Browser, ohne Internet spielbar
 - Optionale Runden-Pause (Standard: 12 Clips) mit geschütztem Elternbereich (Schloss 2,5 s gedrückt halten + Rechenaufgabe)
 - Im Elternbereich: neue YouTube-/Shorts-Links per oEmbed hinzufügen, Lautstärke pro Clip, Ausblenden/Löschen, JSON-Backup
 

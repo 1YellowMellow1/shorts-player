@@ -1,0 +1,288 @@
+/* Waschmaschinen-Spiel: liegt über dem Videobereich (unter dem Elternbereich) */
+.game-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at 50% 35%, #1e3a5f 0%, #0f172a 75%);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+.game-overlay.hidden {
+  display: none;
+}
+
+.game-top {
+  display: flex;
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 4px;
+}
+
+.game-round-btn {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(15, 15, 15, 0.6);
+  color: #ffffff;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.game-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.game-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.game-drum-btn {
+  position: absolute;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.game-dock {
+  height: calc(184px + env(safe-area-inset-bottom, 0px));
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 12px calc(env(safe-area-inset-bottom, 0px) + 12px);
+  background: rgba(2, 6, 23, 0.55);
+}
+
+.game-dock.nudge {
+  animation: game-nudge 0.4s ease;
+}
+
+.game-btn {
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 34px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.game-btn:active {
+  transform: scale(0.92);
+}
+
+.game-basket {
+  display: grid;
+  grid-template-columns: repeat(3, 76px) 76px;
+  grid-auto-rows: 72px;
+  gap: 8px;
+}
+
+.game-next {
+  grid-column: 4;
+  grid-row: 1 / span 2;
+  background: #16a34a;
+  border-color: #86efac;
+}
+
+.game-btn.used {
+  visibility: hidden;
+}
+
+/* Weiter-Knopf bleibt an seinem Platz, ist aber ohne Wäsche noch blass */
+.game-next.used {
+  visibility: visible;
+  opacity: 0.25;
+}
+
+.game-btn.dragging {
+  opacity: 0.3;
+}
+
+.game-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5));
+}
+
+.game-big {
+  width: 92px;
+  height: 112px;
+}
+
+.game-wide {
+  width: min(280px, 90%);
+  height: 96px;
+  font-size: 44px;
+  background: #16a34a;
+  border-color: #86efac;
+}
+
+.game-program {
+  width: 72px;
+  height: 72px;
+}
+
+.game-program[aria-pressed='true'] {
+  border: 4px solid #facc15;
+  background: rgba(250, 204, 21, 0.24);
+}
+
+.game-start {
+  width: min(304px, 100%);
+  height: 72px;
+  background: #16a34a;
+  border-color: #86efac;
+}
+
+.game-foam {
+  width: min(200px, 70%);
+  height: 76px;
+  background: rgba(56, 189, 248, 0.28);
+  border-color: #7dd3fc;
+}
+
+.game-bottle {
+  position: relative;
+  width: 46px;
+  height: 66px;
+  margin-top: 14px;
+  border-radius: 12px 12px 10px 10px;
+  background: var(--bottle);
+  box-shadow: inset -8px 0 0 rgba(0, 0, 0, 0.18);
+}
+
+.game-bottle::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: -14px;
+  width: 22px;
+  height: 14px;
+  border-radius: 5px 5px 0 0;
+  background: #e2e8f0;
+}
+
+.game-bottle::after {
+  content: '🫧';
+  position: absolute;
+  inset: 16px 0 0;
+  font-size: 24px;
+  text-align: center;
+}
+
+.game-slider-row,
+.game-progress-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 32px;
+}
+
+.game-slider-row input {
+  flex: 1;
+  min-width: 0;
+  height: 72px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: none;
+}
+
+.game-slider-row input::-webkit-slider-runnable-track {
+  height: 20px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #22c55e, #facc15, #ef4444);
+}
+
+.game-slider-row input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 60px;
+  height: 60px;
+  margin-top: -20px;
+  border-radius: 50%;
+  border: 6px solid #ffffff;
+  background: #0ea5e9;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+.game-progress {
+  flex: 1;
+  height: 18px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.game-progress-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #38bdf8, #a7f3d0);
+}
+
+.pulse {
+  animation: game-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes game-pulse {
+  50% {
+    box-shadow: 0 0 0 7px rgba(250, 204, 21, 0.45);
+  }
+}
+
+@keyframes game-nudge {
+  25% {
+    transform: translateX(-10px);
+  }
+  75% {
+    transform: translateX(10px);
+  }
+}
+
+/* Fünf Symbole oben passen auch auf schmale Handys */
+@media (max-width: 403px) {
+  .category-bar {
+    gap: 6px;
+  }
+
+  .cat-btn {
+    width: 50px;
+    height: 50px;
+    border-radius: 16px;
+  }
+}
+
+@media (max-height: 700px) {
+  .game-dock {
+    height: 172px;
+  }
+
+  .game-basket {
+    grid-auto-rows: 66px;
+  }
+}
