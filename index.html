@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0f0f0f" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Shorts</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <div class="viewport-bg">
+      <main class="app-shell" id="app-shell" aria-label="Shorts Videoplayer">
+        <!-- Vertikales 3-Karten-Karussell (wie YouTube Shorts) -->
+        <div class="stage" id="stage">
+          <div class="feed-track" id="feed-track">
+            <div class="feed-card card-prev" id="card-prev" aria-hidden="true">
+              <div class="card-thumb" id="thumb-prev"></div>
+              <div class="card-preview-meta" id="meta-prev"></div>
+            </div>
+            <div class="feed-card card-curr" id="card-curr">
+              <div class="card-thumb" id="thumb-curr" aria-hidden="true"></div>
+              <div class="yt-frame-wrap" id="yt-frame-wrap">
+                <div class="yt-scaler">
+                  <div id="yt-player"></div>
+                </div>
+              </div>
+            </div>
+            <div class="feed-card card-next" id="card-next" aria-hidden="true">
+              <div class="card-thumb" id="thumb-next"></div>
+              <div class="card-preview-meta" id="meta-next"></div>
+            </div>
+          </div>
+
+          <!-- Transparentes Schutz-Overlay: verhindert versehentliches Tippen ins echte YouTube -->
+          <div
+            class="touch-shield"
+            id="touch-shield"
+            role="region"
+            aria-label="Videobereich. Tippen für Pause oder Weiter, wischen für nächstes Video."
+          >
+            <div class="center-feedback" id="center-feedback" aria-hidden="true">▶</div>
+            <div class="status-toast hidden" id="status-toast" role="status" aria-live="polite"></div>
+          </div>
+
+          <!-- Obere Leiste: schlichte YouTube-Filter-Chips + unauffälliges Schloss -->
+          <header class="top-bar">
+            <nav class="category-bar" id="category-bar" aria-label="Kategorien"></nav>
+            <button
+              type="button"
+              class="lock-btn"
+              id="lock-btn"
+              aria-label="Elternbereich (gedrückt halten)"
+              title="Elternbereich (2,5 Sekunden gedrückt halten)"
+            >
+              <svg class="hold-ring" viewBox="0 0 44 44" aria-hidden="true">
+                <circle class="hold-ring-bg" cx="22" cy="22" r="19" />
+                <circle class="hold-ring-fg" id="hold-ring-fg" cx="22" cy="22" r="19" />
+              </svg>
+              <svg class="lock-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-2a2 2 0 1 1 4 0v2h-4V7Zm2 10a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"
+                />
+              </svg>
+            </button>
+          </header>
+
+          <!-- Rechte Aktionsleiste wie YouTube Shorts -->
+          <aside class="side-controls" aria-label="Videosteuerung">
+            <button
+              type="button"
+              class="action-btn"
+              id="btn-like"
+              aria-label="Gefällt mir"
+              aria-pressed="false"
+            >
+              <span class="action-icon-wrap" aria-hidden="true">
+                <svg viewBox="0 0 24 24" class="action-svg">
+                  <path
+                    fill="currentColor"
+                    d="M2 20h3V10H2v10Zm20-9a2 2 0 0 0-2-2h-5.3l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 2 7.59 8.59C7.22 8.95 7 9.45 7 10v8a2 2 0 0 0 2 2h8c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73Z"
+                  />
+                </svg>
+              </span>
+              <span class="action-label" id="like-label">Gefällt mir</span>
+            </button>
+
+            <button
+              type="button"
+              class="action-btn"
+              id="btn-mute"
+              aria-label="Ton ausschalten"
+            >
+              <span class="action-icon-wrap" aria-hidden="true">
+                <svg viewBox="0 0 24 24" class="action-svg" id="mute-svg-on">
+                  <path
+                    fill="currentColor"
+                    d="M3 10v4h4l5 5V5L7 10H3Zm13.5 2c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z"
+                  />
+                </svg>
+                <svg viewBox="0 0 24 24" class="action-svg hidden" id="mute-svg-off">
+                  <path
+                    fill="currentColor"
+                    d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z"
+                  />
+                </svg>
+              </span>
+              <span class="action-label" id="mute-label">Ton</span>
+            </button>
+
+            <button
+              type="button"
+              class="action-btn"
+              id="btn-replay"
+              aria-label="Video nochmal abspielen"
+            >
+              <span class="action-icon-wrap" aria-hidden="true">
+                <svg viewBox="0 0 24 24" class="action-svg">
+                  <path
+                    fill="currentColor"
+                    d="M12 5V2L7 6l5 4V7c3.31 0 6 2.69 6 6a6 6 0 0 1-10.24 4.24l-1.42 1.42A8 8 0 0 0 20 13c0-4.42-3.58-8-8-8Z"
+                  />
+                </svg>
+              </span>
+              <span class="action-label">Nochmal</span>
+            </button>
+
+            <div class="sound-thumb" id="sound-thumb" aria-hidden="true"></div>
+          </aside>
+
+          <!-- Untere Info-Leiste im YouTube-Shorts-Stil -->
+          <footer class="bottom-bar">
+            <div class="channel-row">
+              <div class="clip-avatar" id="clip-avatar" aria-hidden="true">M</div>
+              <div class="clip-author" id="clip-author">@youtube</div>
+            </div>
+            <h1 class="clip-title" id="clip-title">Lade Video …</h1>
+            <div class="progress-track" aria-hidden="true">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+          </footer>
+
+          <!-- Direkter Vollbild-Start ohne Info-Kasten -->
+          <section class="overlay start-overlay" id="start-overlay" aria-label="Startbildschirm">
+            <button
+              type="button"
+              class="start-play-btn"
+              id="btn-start"
+              aria-label="Shorts starten"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M8 5v14l11-7z" />
+              </svg>
+            </button>
+          </section>
+
+          <!-- Ruhige Pause-/Geschafft-Karte -->
+          <section class="overlay break-overlay hidden" id="break-overlay" aria-label="Pause">
+            <div class="overlay-card break-card">
+              <div class="break-emoji" aria-hidden="true">🌙</div>
+              <h2 class="overlay-title">Pause für heute!</h2>
+              <p class="overlay-text" id="break-text">
+                Du hast alle Clips für diese Runde gesehen.
+              </p>
+              <button type="button" class="primary-big-btn hidden" id="btn-break-restart">
+                <span aria-hidden="true">▶</span> Weiter schauen
+              </button>
+              <button type="button" class="secondary-big-btn" id="btn-break-parent">
+                <span aria-hidden="true">🔒</span> Eltern fragen
+              </button>
+            </div>
+          </section>
+
+          <!-- Rechen-Schranke für den Elternbereich -->
+          <section
+            class="overlay gate-overlay hidden"
+            id="gate-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="gate-title"
+          >
+            <div class="overlay-card gate-card">
+              <h2 class="overlay-title" id="gate-title">Elternbereich</h2>
+              <p class="overlay-text" id="gate-question">Wie viel ist 4 × 3?</p>
+              <form id="gate-form" class="gate-form">
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  id="gate-input"
+                  class="text-input gate-input"
+                  autocomplete="off"
+                  placeholder="Antwort"
+                  aria-label="Antwort auf die Rechenaufgabe"
+                />
+                <div class="gate-error hidden" id="gate-error">Das stimmt leider nicht.</div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-ghost" id="gate-cancel">Abbrechen</button>
+                  <button type="submit" class="btn btn-primary">Öffnen</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <!-- Keine Clips / Offline-Hinweis -->
+          <section class="overlay empty-overlay hidden" id="empty-overlay" aria-label="Hinweis">
+            <div class="overlay-card">
+              <div class="break-emoji" aria-hidden="true">📡</div>
+              <h2 class="overlay-title" id="empty-title">Gerade kein Video verfügbar</h2>
+              <p class="overlay-text" id="empty-text">
+                Bitte prüfe das WLAN oder wähle eine andere Kategorie.
+              </p>
+              <button type="button" class="primary-big-btn" id="btn-empty-retry">
+                <span aria-hidden="true">🔁</span> Nochmal versuchen
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <!-- Elternbereich-Modal -->
+        <section
+          class="parent-modal hidden"
+          id="parent-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="parent-title"
+        >
+          <div class="parent-header">
+            <h2 id="parent-title">Elternbereich</h2>
+            <button type="button" class="btn btn-ghost" id="parent-close" aria-label="Elternbereich schließen">
+              Fertig
+            </button>
+          </div>
+
+          <div class="parent-tabs" role="tablist" aria-label="Elternbereich-Tabs">
+            <button
+              type="button"
+              role="tab"
+              class="tab-btn active"
+              id="tab-btn-add"
+              data-tab="add"
+              aria-selected="true"
+            >
+              ➕ Hinzufügen
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="tab-btn"
+              id="tab-btn-list"
+              data-tab="list"
+              aria-selected="false"
+            >
+              📋 Videos
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="tab-btn"
+              id="tab-btn-settings"
+              data-tab="settings"
+              aria-selected="false"
+            >
+              ⚙️ Einstellungen
+            </button>
+          </div>
+
+          <div class="parent-body">
+            <!-- Tab 1: Video hinzufügen -->
+            <div class="tab-panel" id="tab-add" role="tabpanel" aria-labelledby="tab-btn-add">
+              <form id="add-clip-form" class="form-stack">
+                <label class="field">
+                  <span class="field-label">YouTube- oder Shorts-Link (oder Video-ID)</span>
+                  <input
+                    type="text"
+                    id="add-url"
+                    class="text-input"
+                    placeholder="https://youtube.com/shorts/..."
+                    required
+                  />
+                </label>
+
+                <label class="field">
+                  <span class="field-label">Kategorie</span>
+                  <select id="add-category" class="text-input">
+                    <option value="waschmaschine">🧺 Waschmaschinen</option>
+                    <option value="glocken">🔔 Glocken</option>
+                    <option value="waschanlage">🚗 Waschanlagen</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span class="field-label">Eigener Titel (optional – sonst automatisch von YouTube)</span>
+                  <input
+                    type="text"
+                    id="add-title"
+                    class="text-input"
+                    placeholder="z. B. Große Miele beim Schleudern"
+                  />
+                </label>
+
+                <label class="field">
+                  <span class="field-label">Lautstärke: <strong id="add-volume-val">80 %</strong></span>
+                  <input type="range" id="add-volume" min="30" max="100" step="5" value="80" />
+                </label>
+
+                <div class="field-row">
+                  <label class="field">
+                    <span class="field-label">Start (Sek., opt.)</span>
+                    <input type="number" id="add-start" class="text-input" min="0" placeholder="0" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Ende (Sek., opt.)</span>
+                    <input type="number" id="add-end" class="text-input" min="1" placeholder="Ende" />
+                  </label>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block" id="btn-add-submit">
+                  Prüfen &amp; hinzufügen
+                </button>
+                <div class="form-status hidden" id="add-status" role="status"></div>
+              </form>
+            </div>
+
+            <!-- Tab 2: Videos verwalten -->
+            <div class="tab-panel hidden" id="tab-list" role="tabpanel" aria-labelledby="tab-btn-list">
+              <div class="list-toolbar">
+                <select id="manage-filter" class="text-input" aria-label="Liste filtern">
+                  <option value="all">Alle Kategorien</option>
+                  <option value="waschmaschine">🧺 Waschmaschinen</option>
+                  <option value="glocken">🔔 Glocken</option>
+                  <option value="waschanlage">🚗 Waschanlagen</option>
+                </select>
+                <button type="button" class="btn btn-ghost" id="btn-restore-defaults">
+                  Standardliste
+                </button>
+              </div>
+              <div class="clip-list" id="manage-list"></div>
+            </div>
+
+            <!-- Tab 3: Einstellungen & Backup -->
+            <div class="tab-panel hidden" id="tab-settings" role="tabpanel" aria-labelledby="tab-btn-settings">
+              <div class="form-stack">
+                <div class="round-status-box" id="parent-round-status">Aktuelle Runde: 0 / 12</div>
+
+                <label class="field">
+                  <span class="field-label">Runden-Limit (Pause-Karte nach … Clips)</span>
+                  <select id="setting-round-limit" class="text-input">
+                    <option value="8">8 Clips</option>
+                    <option value="12">12 Clips (Empfehlung)</option>
+                    <option value="15">15 Clips</option>
+                    <option value="20">20 Clips</option>
+                    <option value="0">Aus (kein Limit)</option>
+                  </select>
+                </label>
+
+                <label class="toggle-field">
+                  <input type="checkbox" id="setting-parent-lock" />
+                  <span>Eltern-Freigabe (Rechenaufgabe) für neue Runde nötig</span>
+                </label>
+
+                <button type="button" class="btn btn-secondary btn-block" id="btn-reset-round">
+                  Aktuelle Runde jetzt zurücksetzen
+                </button>
+
+                <hr class="divider" />
+
+                <div class="field">
+                  <span class="field-label">Backup Export (JSON kopieren)</span>
+                  <textarea id="backup-export" class="text-input textarea" readonly rows="4"></textarea>
+                  <button type="button" class="btn btn-ghost" id="btn-copy-export">Export kopieren</button>
+                </div>
+
+                <div class="field">
+                  <span class="field-label">Backup Import (JSON einfügen)</span>
+                  <textarea
+                    id="backup-import"
+                    class="text-input textarea"
+                    rows="4"
+                    placeholder='{"customClips":[], "hiddenIds":[], ...}'
+                  ></textarea>
+                  <button type="button" class="btn btn-primary" id="btn-do-import">Importieren</button>
+                  <div class="form-status hidden" id="backup-status" role="status"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
