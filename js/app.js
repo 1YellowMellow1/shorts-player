@@ -3,7 +3,6 @@ import {
   clampVolume,
   extractYouTubeId,
   filterClipsByCategory,
-  shouldTriggerBreak,
 } from './logic.js';
 
 const STORAGE_KEY = 'shorts_player_state_v1';
@@ -16,10 +15,6 @@ const DEFAULT_STATE = {
   hiddenIds: [],
   likedIds: [],
   volumeOverrides: {},
-  settings: {
-    roundLimit: 12,
-    parentLockForNewRound: true,
-  },
 };
 
 function loadState() {
@@ -36,16 +31,6 @@ function loadState() {
         parsed.volumeOverrides && typeof parsed.volumeOverrides === 'object'
           ? parsed.volumeOverrides
           : {},
-      settings: {
-        roundLimit:
-          parsed.settings && Number.isFinite(Number(parsed.settings.roundLimit))
-            ? Number(parsed.settings.roundLimit)
-            : 12,
-        parentLockForNewRound:
-          parsed.settings && typeof parsed.settings.parentLockForNewRound === 'boolean'
-            ? parsed.settings.parentLockForNewRound
-            : true,
-      },
     };
   } catch {
     return structuredClone(DEFAULT_STATE);
@@ -64,9 +49,7 @@ const state = loadState();
 let started = false;
 let isMuted = false;
 let isPausedByUser = false;
-let isBreakActive = false;
 let currentIndex = 0;
-let watchedInRound = 0;
 let consecutiveErrors = 0;
 let activePlaylist = [];
 let player = null;
@@ -76,7 +59,6 @@ let progressTimer = null;
 let feedbackTimer = null;
 let toastTimer = null;
 let wheelLocked = false;
-let currentGatePurpose = 'parent';
 let currentGateAnswer = 0;
 let holdTimer = null;
 let holdRaf = null;
@@ -117,14 +99,9 @@ const el = {
   clipAvatar: document.getElementById('clip-avatar'),
   clipTitle: document.getElementById('clip-title'),
   clipAuthor: document.getElementById('clip-author'),
-  parentRoundStatus: document.getElementById('parent-round-status'),
   progressFill: document.getElementById('progress-fill'),
   startOverlay: document.getElementById('start-overlay'),
   btnStart: document.getElementById('btn-start'),
-  breakOverlay: document.getElementById('break-overlay'),
-  breakText: document.getElementById('break-text'),
-  btnBreakRestart: document.getElementById('btn-break-restart'),
-  btnBreakParent: document.getElementById('btn-break-parent'),
   gateOverlay: document.getElementById('gate-overlay'),
   gateQuestion: document.getElementById('gate-question'),
   gateForm: document.getElementById('gate-form'),
@@ -150,9 +127,6 @@ const el = {
   manageFilter: document.getElementById('manage-filter'),
   btnRestoreDefaults: document.getElementById('btn-restore-defaults'),
   manageList: document.getElementById('manage-list'),
-  settingRoundLimit: document.getElementById('setting-round-limit'),
-  settingParentLock: document.getElementById('setting-parent-lock'),
-  btnResetRound: document.getElementById('btn-reset-round'),
   backupExport: document.getElementById('backup-export'),
   btnCopyExport: document.getElementById('btn-copy-export'),
   backupImport: document.getElementById('backup-import'),
@@ -287,7 +261,6 @@ function updateMetaUI(clip) {
     el.soundThumb.style.backgroundImage = 'none';
     updateLikeUI(null);
     updateAdjacentCards();
-    updateRoundPill();
     return;
   }
   el.clipAvatar.textContent = getAvatarChar(clip.author);
@@ -296,17 +269,6 @@ function updateMetaUI(clip) {
   setThumbBackground(el.soundThumb, clip);
   updateLikeUI(clip);
   updateAdjacentCards();
-  updateRoundPill();
-}
-
-function updateRoundPill() {
-  if (!el.parentRoundStatus) return;
-  const limit = state.settings.roundLimit;
-  if (limit > 0) {
-    el.parentRoundStatus.textContent = `Aktuelle Runde: ${Math.min(watchedInRound, limit)} / ${limit} Clips`;
-  } else {
-    el.parentRoundStatus.textContent = `Aktuelle Runde: ${watchedInRound} Clips (kein Limit)`;
-  }
 }
 
 function showFeedback(symbol) {
@@ -384,7 +346,7 @@ function initPlayer() {
 function onPlayerReady() {
   playerReady = true;
   const clip = getCurrentClip();
-  if (clip && started && !isBreakActive) {
+  if (clip && started) {
     // Nutzer hat getippt, bevor der Player bereit war: stumm starten (Autoplay-sicher auf Android Chrome)
     isMuted = true;
     updateMuteUI();
@@ -434,7 +396,7 @@ function onPlayerStateChange(event) {
 
 function onPlayerError() {
   const clip = getCurrentClip();
-  if (!started || isBreakActive || !activePlaylist.length) return;
+  if (!started || !activePlaylist.length) return;
   consecutiveErrors += 1;
   if (consecutiveErrors >= activePlaylist.length) {
     showEmptyState(
@@ -510,7 +472,7 @@ function pausePlayerSafely() {
 function startProgressLoop() {
   clearInterval(progressTimer);
   progressTimer = setInterval(() => {
-    if (!started || isBreakActive || !playerReady || !player) return;
+    if (!started || !playerReady || !player) return;
     const YTState = window.YT?.PlayerState;
     let stateCode = -1;
     try {
@@ -551,25 +513,9 @@ function showEmptyState(title, text) {
   el.emptyOverlay.classList.remove('hidden');
 }
 
-function triggerBreakScreen() {
-  isBreakActive = true;
-  pausePlayerSafely();
-  el.breakText.textContent = `Du hast ${state.settings.roundLimit} Clips geschaut. Zeit für eine kleine Pause!`;
-  el.btnBreakRestart.classList.toggle('hidden', state.settings.parentLockForNewRound);
-  el.breakOverlay.classList.remove('hidden');
-}
-
-function resetRoundAndPlay() {
-  isBreakActive = false;
-  watchedInRound = activePlaylist.length ? 1 : 0;
-  el.breakOverlay.classList.add('hidden');
-  updateRoundPill();
-  playClip(getCurrentClip());
-}
-
 function selectCategory(categoryId) {
   if (state.category === categoryId) {
-    if (started && !isBreakActive) restartCurrentClip();
+    if (started) restartCurrentClip();
     return;
   }
   state.category = categoryId;
@@ -582,14 +528,6 @@ function selectCategory(categoryId) {
     updateMetaUI(getCurrentClip());
     return;
   }
-  if (isBreakActive) {
-    showToast('Erst die Pause beenden 🔒');
-    return;
-  }
-  if (shouldTriggerBreak(watchedInRound, state.settings.roundLimit)) {
-    triggerBreakScreen();
-    return;
-  }
   playClip(getCurrentClip());
 }
 
@@ -600,12 +538,7 @@ function snapBackTrack() {
 }
 
 function animateSlide(dir) {
-  if (!started || isBreakActive || isSliding || !activePlaylist.length) return;
-  if (dir > 0 && shouldTriggerBreak(watchedInRound, state.settings.roundLimit)) {
-    snapBackTrack();
-    triggerBreakScreen();
-    return;
-  }
+  if (!started || isSliding || !activePlaylist.length) return;
 
   isSliding = true;
   el.stage.classList.remove('is-dragging');
@@ -618,7 +551,6 @@ function animateSlide(dir) {
     const len = activePlaylist.length;
     if (dir > 0) {
       currentIndex = (currentIndex + 1) % len;
-      watchedInRound += 1;
     } else {
       currentIndex = (currentIndex - 1 + len) % len;
     }
@@ -641,7 +573,7 @@ function goPrev() {
 }
 
 function togglePlayPause() {
-  if (!started || isBreakActive || !playerReady || !player) return;
+  if (!started || !playerReady || !player) return;
   const YTState = window.YT?.PlayerState;
   try {
     const code = player.getPlayerState();
@@ -677,15 +609,11 @@ function toggleMute() {
 }
 
 /* Rechen-Schranke */
-function openGate(purpose) {
-  currentGatePurpose = purpose;
+function openGate() {
   const a = 3 + Math.floor(Math.random() * 6);
   const b = 3 + Math.floor(Math.random() * 6);
   currentGateAnswer = a * b;
-  el.gateQuestion.textContent =
-    purpose === 'unlock-round'
-      ? `Neue Runde freigeben – wie viel ist ${a} × ${b}?`
-      : `Wie viel ist ${a} × ${b}?`;
+  el.gateQuestion.textContent = `Wie viel ist ${a} × ${b}?`;
   el.gateInput.value = '';
   el.gateError.classList.add('hidden');
   pausePlayerSafely();
@@ -695,7 +623,7 @@ function openGate(purpose) {
 
 function closeGate(resumeVideo = true) {
   el.gateOverlay.classList.add('hidden');
-  if (resumeVideo && started && !isBreakActive && !isPausedByUser && playerReady && player) {
+  if (resumeVideo && started && !isPausedByUser && playerReady && player) {
     try {
       player.playVideo();
     } catch {
@@ -729,14 +657,13 @@ function startHold(event) {
 
   holdTimer = setTimeout(() => {
     resetHoldRing();
-    openGate('parent');
+    openGate();
   }, HOLD_DURATION_MS);
 }
 
 /* Elternbereich */
 function openParentModal() {
   pausePlayerSafely();
-  syncSettingsUI();
   renderManageList();
   refreshExportText();
   el.parentModal.classList.remove('hidden');
@@ -745,8 +672,7 @@ function openParentModal() {
 function closeParentModal() {
   el.parentModal.classList.add('hidden');
   rebuildPlaylist(false);
-  updateRoundPill();
-  if (started && !isBreakActive) {
+  if (started) {
     playClip(getCurrentClip());
   }
 }
@@ -763,14 +689,8 @@ function switchTab(tabName) {
 
   if (tabName === 'list') renderManageList();
   if (tabName === 'settings') {
-    syncSettingsUI();
     refreshExportText();
   }
-}
-
-function syncSettingsUI() {
-  el.settingRoundLimit.value = String(state.settings.roundLimit);
-  el.settingParentLock.checked = Boolean(state.settings.parentLockForNewRound);
 }
 
 function refreshExportText() {
@@ -987,9 +907,7 @@ async function handleAddClip(event) {
 el.btnStart.addEventListener('click', () => {
   started = true;
   el.stage.classList.add('is-started');
-  watchedInRound = activePlaylist.length ? 1 : 0;
   el.startOverlay.classList.add('hidden');
-  updateRoundPill();
   const clip = getCurrentClip();
   if (playerReady && player && clip) {
     el.emptyOverlay.classList.add('hidden');
@@ -1029,13 +947,11 @@ el.btnLike.addEventListener('click', () => {
 });
 el.btnMute.addEventListener('click', toggleMute);
 el.btnReplay.addEventListener('click', () => {
-  if (!started || isBreakActive) return;
+  if (!started) return;
   restartCurrentClip();
   showFeedback('🔁');
 });
 
-el.btnBreakRestart.addEventListener('click', resetRoundAndPlay);
-el.btnBreakParent.addEventListener('click', () => openGate('unlock-round'));
 el.btnEmptyRetry.addEventListener('click', () => {
   consecutiveErrors = 0;
   el.emptyOverlay.classList.add('hidden');
@@ -1046,7 +962,7 @@ el.btnEmptyRetry.addEventListener('click', () => {
 el.touchShield.addEventListener(
   'touchstart',
   (e) => {
-    if (!started || isBreakActive || isSliding || e.touches.length !== 1) return;
+    if (!started || isSliding || e.touches.length !== 1) return;
     touchStartY = e.touches[0].clientY;
     touchStartTime = performance.now();
     touchMoved = false;
@@ -1065,12 +981,7 @@ el.touchShield.addEventListener(
       el.stage.classList.add('is-dragging');
     }
     if (e.cancelable) e.preventDefault();
-    let dy = rawDy;
-    // Gummiband-Widerstand, wenn das Runden-Limit erreicht ist
-    if (rawDy < 0 && shouldTriggerBreak(watchedInRound, state.settings.roundLimit)) {
-      dy = rawDy * 0.35;
-    }
-    el.feedTrack.style.transform = `translate3d(0, ${dy}px, 0)`;
+    el.feedTrack.style.transform = `translate3d(0, ${rawDy}px, 0)`;
   },
   { passive: false }
 );
@@ -1109,7 +1020,7 @@ el.touchShield.addEventListener('click', (e) => {
 el.touchShield.addEventListener(
   'wheel',
   (e) => {
-    if (!started || isBreakActive || wheelLocked) return;
+    if (!started || wheelLocked) return;
     if (Math.abs(e.deltaY) < 25) return;
     wheelLocked = true;
     if (e.deltaY > 0) goNext();
@@ -1126,7 +1037,7 @@ document.addEventListener('keydown', (e) => {
   if (!el.parentModal.classList.contains('hidden') || !el.gateOverlay.classList.contains('hidden')) {
     return;
   }
-  if (!started || isBreakActive) return;
+  if (!started) return;
   if (e.key === 'ArrowDown') {
     e.preventDefault();
     goNext();
@@ -1157,11 +1068,7 @@ el.gateForm.addEventListener('submit', (e) => {
     return;
   }
   el.gateOverlay.classList.add('hidden');
-  if (currentGatePurpose === 'unlock-round') {
-    resetRoundAndPlay();
-  } else {
-    openParentModal();
-  }
+  openParentModal();
 });
 
 // Elternbereich
@@ -1181,24 +1088,6 @@ el.btnRestoreDefaults.addEventListener('click', () => {
   renderManageList();
   refreshExportText();
   showToast('Standardliste wiederhergestellt');
-});
-el.settingRoundLimit.addEventListener('change', () => {
-  state.settings.roundLimit = Number(el.settingRoundLimit.value);
-  saveState();
-  updateRoundPill();
-  refreshExportText();
-});
-el.settingParentLock.addEventListener('change', () => {
-  state.settings.parentLockForNewRound = el.settingParentLock.checked;
-  saveState();
-  refreshExportText();
-});
-el.btnResetRound.addEventListener('click', () => {
-  isBreakActive = false;
-  watchedInRound = activePlaylist.length ? 1 : 0;
-  el.breakOverlay.classList.add('hidden');
-  updateRoundPill();
-  showToast('Runde zurückgesetzt');
 });
 el.btnCopyExport.addEventListener('click', async () => {
   try {
@@ -1222,16 +1111,7 @@ el.btnDoImport.addEventListener('click', () => {
       imported.volumeOverrides && typeof imported.volumeOverrides === 'object'
         ? imported.volumeOverrides
         : {};
-    if (imported.settings && typeof imported.settings === 'object') {
-      if (Number.isFinite(Number(imported.settings.roundLimit))) {
-        state.settings.roundLimit = Number(imported.settings.roundLimit);
-      }
-      if (typeof imported.settings.parentLockForNewRound === 'boolean') {
-        state.settings.parentLockForNewRound = imported.settings.parentLockForNewRound;
-      }
-    }
     saveState();
-    syncSettingsUI();
     renderManageList();
     refreshExportText();
     setStatusBox(el.backupStatus, 'Backup erfolgreich importiert.');

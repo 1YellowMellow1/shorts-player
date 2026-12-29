@@ -164,23 +164,6 @@
             </button>
           </section>
 
-          <!-- Ruhige Pause-/Geschafft-Karte -->
-          <section class="overlay break-overlay hidden" id="break-overlay" aria-label="Pause">
-            <div class="overlay-card break-card">
-              <div class="break-emoji" aria-hidden="true">🌙</div>
-              <h2 class="overlay-title">Pause für heute!</h2>
-              <p class="overlay-text" id="break-text">
-                Du hast alle Clips für diese Runde gesehen.
-              </p>
-              <button type="button" class="primary-big-btn hidden" id="btn-break-restart">
-                <span aria-hidden="true">▶</span> Weiter schauen
-              </button>
-              <button type="button" class="secondary-big-btn" id="btn-break-parent">
-                <span aria-hidden="true">🔒</span> Eltern fragen
-              </button>
-            </div>
-          </section>
-
           <!-- Rechen-Schranke für den Elternbereich -->
           <section
             class="overlay gate-overlay hidden"
@@ -350,29 +333,9 @@
             <!-- Tab 3: Einstellungen & Backup -->
             <div class="tab-panel hidden" id="tab-settings" role="tabpanel" aria-labelledby="tab-btn-settings">
               <div class="form-stack">
-                <div class="round-status-box" id="parent-round-status">Aktuelle Runde: 0 / 12</div>
-
-                <label class="field">
-                  <span class="field-label">Runden-Limit (Pause-Karte nach … Clips)</span>
-                  <select id="setting-round-limit" class="text-input">
-                    <option value="8">8 Clips</option>
-                    <option value="12">12 Clips (Empfehlung)</option>
-                    <option value="15">15 Clips</option>
-                    <option value="20">20 Clips</option>
-                    <option value="0">Aus (kein Limit)</option>
-                  </select>
-                </label>
-
-                <label class="toggle-field">
-                  <input type="checkbox" id="setting-parent-lock" />
-                  <span>Eltern-Freigabe (Rechenaufgabe) für neue Runde nötig</span>
-                </label>
-
-                <button type="button" class="btn btn-secondary btn-block" id="btn-reset-round">
-                  Aktuelle Runde jetzt zurücksetzen
-                </button>
-
-                <hr class="divider" />
+                <div class="round-status-box">
+                  Keine automatische Clip-Sperre aktiv (Zeitlimits laufen direkt über das Gerät).
+                </div>
 
                 <div class="field">
                   <span class="field-label">Backup Export (JSON kopieren)</span>
