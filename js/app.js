@@ -14,6 +14,7 @@ const DEFAULT_STATE = {
   customClips: [],
   hiddenIds: [],
   likedIds: [],
+  subscribedAuthors: [],
   volumeOverrides: {},
 };
 
@@ -27,6 +28,7 @@ function loadState() {
       customClips: Array.isArray(parsed.customClips) ? parsed.customClips : [],
       hiddenIds: Array.isArray(parsed.hiddenIds) ? parsed.hiddenIds : [],
       likedIds: Array.isArray(parsed.likedIds) ? parsed.likedIds : [],
+      subscribedAuthors: Array.isArray(parsed.subscribedAuthors) ? parsed.subscribedAuthors : [],
       volumeOverrides:
         parsed.volumeOverrides && typeof parsed.volumeOverrides === 'object'
           ? parsed.volumeOverrides
@@ -90,6 +92,8 @@ const el = {
   holdRingFg: document.getElementById('hold-ring-fg'),
   btnLike: document.getElementById('btn-like'),
   likeLabel: document.getElementById('like-label'),
+  btnDislike: document.getElementById('btn-dislike'),
+  btnSubscribe: document.getElementById('btn-subscribe'),
   btnMute: document.getElementById('btn-mute'),
   muteSvgOn: document.getElementById('mute-svg-on'),
   muteSvgOff: document.getElementById('mute-svg-off'),
@@ -175,14 +179,113 @@ function getAvatarChar(author) {
   return (match ? match[0] : 'S').toUpperCase();
 }
 
+const AVATAR_COLORS = [
+  '#c62828',
+  '#1565c0',
+  '#00695c',
+  '#bf360c',
+  '#6a1b9a',
+  '#2e7d32',
+  '#283593',
+  '#ad1457',
+  '#006064',
+];
+
+function getAvatarColor(author) {
+  const s = String(author || 'S');
+  let hash = 0;
+  for (let i = 0; i < s.length; i += 1) {
+    hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
+  }
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+}
+
+function getFakeLikeCount(videoId, liked) {
+  const s = String(videoId || 'x');
+  let hash = 0;
+  for (let i = 0; i < s.length; i += 1) {
+    hash = (hash * 33 + s.charCodeAt(i)) >>> 0;
+  }
+  const base = 400 + (hash % 18000);
+  const total = liked ? base + 1 : base;
+  if (total >= 1000) {
+    const k = (total / 1000).toFixed(1).replace('.', ',');
+    return `${k} Tsd.`;
+  }
+  return String(total);
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svgEl(tag, attrs = {}, parent = null) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    node.setAttribute(k, String(v));
+  }
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+function buildCategoryIcon(catId) {
+  const svg = svgEl('svg', {
+    viewBox: '0 0 36 36',
+    class: 'cat-svg',
+    'aria-hidden': 'true',
+  });
+
+  if (catId === 'mix') {
+    // Versetztes Shorts-Stapel-Icon (Rot + Weiß + Play)
+    svgEl('rect', { x: 11, y: 4, width: 19, height: 25, rx: 5, fill: '#ff2b2b' }, svg);
+    svgEl('rect', { x: 6, y: 8, width: 19, height: 24, rx: 5, fill: '#ffffff' }, svg);
+    svgEl('path', { d: 'M13 15.2 L20.8 20 L13 24.8 Z', fill: '#0f0f0f' }, svg);
+  } else if (catId === 'waschmaschine') {
+    // Klare Frontlader-Waschmaschine mit Bullauge & blauer Wasserwelle
+    svgEl('rect', { x: 6, y: 4, width: 24, height: 28, rx: 4, fill: '#f1f5f9' }, svg);
+    svgEl('rect', { x: 6, y: 4, width: 24, height: 7, rx: 3, fill: '#cbd5e1' }, svg);
+    svgEl('rect', { x: 6, y: 8.5, width: 24, height: 2.5, fill: '#cbd5e1' }, svg);
+    svgEl('rect', { x: 9, y: 6.2, width: 6, height: 2.8, rx: 1, fill: '#64748b' }, svg);
+    svgEl('circle', { cx: 21.5, cy: 7.6, r: 1.3, fill: '#38bdf8' }, svg);
+    svgEl('circle', { cx: 25.8, cy: 7.6, r: 2, fill: '#0f172a' }, svg);
+    svgEl('circle', { cx: 18, cy: 21, r: 8.2, fill: '#475569' }, svg);
+    svgEl('circle', { cx: 18, cy: 21, r: 6.4, fill: '#0ea5e9' }, svg);
+    svgEl('path', { d: 'M11.8 22.2 Q15 19.5 18 22 T24.2 22 A6.4 6.4 0 0 1 11.8 22.2 Z', fill: '#e0f2fe', opacity: '0.88' }, svg);
+    svgEl('circle', { cx: 15.2, cy: 18.2, r: 1.3, fill: '#ffffff', opacity: '0.9' }, svg);
+  } else if (catId === 'glocken') {
+    // Klare goldene Kirchenglocke mit Klöppel & Klangwellen
+    svgEl('path', { d: 'M9 12.5 Q5.5 16.5 9 20.5', fill: 'none', stroke: '#fde68a', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, svg);
+    svgEl('path', { d: 'M27 12.5 Q30.5 16.5 27 20.5', fill: 'none', stroke: '#fde68a', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, svg);
+    svgEl('circle', { cx: 18, cy: 6.5, r: 2.2, fill: '#f59e0b' }, svg);
+    svgEl('path', { d: 'M18 8 C12.6 8 11 13 11 19 L8 24.5 H28 L25 19 C25 13 23.4 8 18 8 Z', fill: '#fbbf24' }, svg);
+    svgEl('rect', { x: 8, y: 23.2, width: 20, height: 2.8, rx: 1.4, fill: '#f59e0b' }, svg);
+    svgEl('circle', { cx: 18, cy: 28.4, r: 2.8, fill: '#fef3c7' }, svg);
+  } else if (catId === 'waschanlage') {
+    // Portal-Waschanlage mit blauem Bogen, Bürsten, Wasser & rotem Auto
+    svgEl('path', { d: 'M6 30 V10 Q6 6 10 6 H26 Q30 6 30 10 V30', fill: 'none', stroke: '#e2e8f0', 'stroke-width': 3.2, 'stroke-linecap': 'round' }, svg);
+    svgEl('rect', { x: 9, y: 8.8, width: 18, height: 3.2, rx: 1.5, fill: '#38bdf8' }, svg);
+    // Seitliche Waschbürsten
+    svgEl('rect', { x: 7.5, y: 14, width: 4.5, height: 14, rx: 2.2, fill: '#22d3ee' }, svg);
+    svgEl('rect', { x: 24, y: 14, width: 4.5, height: 14, rx: 2.2, fill: '#22d3ee' }, svg);
+    // Wasser-/Schaumtropfen
+    svgEl('circle', { cx: 14.5, cy: 14.5, r: 1.5, fill: '#bae6fd' }, svg);
+    svgEl('circle', { cx: 18, cy: 15.8, r: 1.7, fill: '#e0f2fe' }, svg);
+    svgEl('circle', { cx: 21.5, cy: 14.5, r: 1.5, fill: '#bae6fd' }, svg);
+    // Auto-Silhouette
+    svgEl('path', { d: 'M12.5 24 L14.2 19.5 H21.8 L23.5 24 Z', fill: '#ef4444' }, svg);
+    svgEl('rect', { x: 11.2, y: 23, width: 13.6, height: 5, rx: 1.8, fill: '#ef4444' }, svg);
+    svgEl('rect', { x: 14.6, y: 20.6, width: 6.8, height: 2.5, rx: 0.7, fill: '#bae6fd' }, svg);
+    svgEl('circle', { cx: 14.2, cy: 28.5, r: 2, fill: '#0f172a' }, svg);
+    svgEl('circle', { cx: 21.8, cy: 28.5, r: 2, fill: '#0f172a' }, svg);
+  }
+  return svg;
+}
+
 function renderCategoryBar() {
   el.categoryBar.textContent = '';
-  // Kompakte YouTube-Shorts-Filter-Chips, die vollständig ohne Überlappung auf 412px passen
-  const chipLabels = {
+  const labels = {
     mix: 'Alle',
-    waschmaschine: '🧺 Maschinen',
-    glocken: '🔔 Glocken',
-    waschanlage: '🚗 Autos',
+    waschmaschine: 'Waschmaschinen',
+    glocken: 'Glocken',
+    waschanlage: 'Waschanlagen',
   };
   const ordered = [
     ...CATEGORIES.filter((c) => c.id === 'mix'),
@@ -192,9 +295,10 @@ function renderCategoryBar() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `cat-btn${state.category === cat.id ? ' active' : ''}`;
-    btn.setAttribute('aria-label', cat.id === 'mix' ? 'Alle' : cat.label);
+    btn.setAttribute('aria-label', labels[cat.id] || cat.label);
     btn.setAttribute('aria-pressed', String(state.category === cat.id));
-    btn.textContent = chipLabels[cat.id] || cat.label;
+    btn.title = labels[cat.id] || cat.label;
+    btn.appendChild(buildCategoryIcon(cat.id));
     btn.addEventListener('click', () => selectCategory(cat.id));
     el.categoryBar.appendChild(btn);
   }
@@ -207,11 +311,16 @@ function renderPreviewMeta(container, clip) {
   row.className = 'channel-row';
   const avatar = document.createElement('div');
   avatar.className = 'clip-avatar';
+  avatar.style.backgroundColor = getAvatarColor(clip.author);
   avatar.textContent = getAvatarChar(clip.author);
   const author = document.createElement('div');
   author.className = 'clip-author';
   author.textContent = formatHandle(clip.author);
-  row.append(avatar, author);
+  const sub = document.createElement('div');
+  const isSub = state.subscribedAuthors.includes(clip.author || '');
+  sub.className = `subscribe-btn${isSub ? ' subscribed' : ''}`;
+  sub.textContent = isSub ? 'Abonniert' : 'Abonnieren';
+  row.append(avatar, author, sub);
   const title = document.createElement('div');
   title.className = 'clip-title';
   title.textContent = clip.title || 'Kurzvideo';
@@ -250,24 +359,37 @@ function updateLikeUI(clip) {
   const liked = Boolean(clip && state.likedIds.includes(clip.id));
   el.btnLike.classList.toggle('liked', liked);
   el.btnLike.setAttribute('aria-pressed', String(liked));
-  el.likeLabel.textContent = liked ? 'Gefällt' : 'Gefällt mir';
+  el.likeLabel.textContent = clip ? getFakeLikeCount(clip.id, liked) : 'Gefällt mir';
+}
+
+function updateSubscribeUI(clip) {
+  if (!el.btnSubscribe) return;
+  const key = clip?.author || '';
+  const isSub = Boolean(key && state.subscribedAuthors.includes(key));
+  el.btnSubscribe.classList.toggle('subscribed', isSub);
+  el.btnSubscribe.setAttribute('aria-pressed', String(isSub));
+  el.btnSubscribe.textContent = isSub ? 'Abonniert' : 'Abonnieren';
 }
 
 function updateMetaUI(clip) {
   if (!clip) {
     el.clipAvatar.textContent = 'S';
+    el.clipAvatar.style.backgroundColor = '#3b82f6';
     el.clipTitle.textContent = 'Keine Videos in dieser Kategorie';
     el.clipAuthor.textContent = '@shorts';
     el.soundThumb.style.backgroundImage = 'none';
     updateLikeUI(null);
+    updateSubscribeUI(null);
     updateAdjacentCards();
     return;
   }
   el.clipAvatar.textContent = getAvatarChar(clip.author);
+  el.clipAvatar.style.backgroundColor = getAvatarColor(clip.author);
   el.clipAuthor.textContent = formatHandle(clip.author);
   el.clipTitle.textContent = clip.title || 'Kurzvideo';
   setThumbBackground(el.soundThumb, clip);
   updateLikeUI(clip);
+  updateSubscribeUI(clip);
   updateAdjacentCards();
 }
 
@@ -945,6 +1067,27 @@ el.btnLike.addEventListener('click', () => {
   saveState();
   updateLikeUI(clip);
 });
+if (el.btnDislike) {
+  el.btnDislike.addEventListener('click', () => {
+    if (!started) return;
+    goNext();
+  });
+}
+if (el.btnSubscribe) {
+  el.btnSubscribe.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const clip = getCurrentClip();
+    const key = clip?.author || '';
+    if (!key) return;
+    if (state.subscribedAuthors.includes(key)) {
+      state.subscribedAuthors = state.subscribedAuthors.filter((a) => a !== key);
+    } else {
+      state.subscribedAuthors.push(key);
+    }
+    saveState();
+    updateSubscribeUI(clip);
+  });
+}
 el.btnMute.addEventListener('click', toggleMute);
 el.btnReplay.addEventListener('click', () => {
   if (!started) return;
@@ -1107,6 +1250,9 @@ el.btnDoImport.addEventListener('click', () => {
     state.customClips = Array.isArray(imported.customClips) ? imported.customClips : [];
     state.hiddenIds = Array.isArray(imported.hiddenIds) ? imported.hiddenIds : [];
     state.likedIds = Array.isArray(imported.likedIds) ? imported.likedIds : [];
+    state.subscribedAuthors = Array.isArray(imported.subscribedAuthors)
+      ? imported.subscribedAuthors
+      : [];
     state.volumeOverrides =
       imported.volumeOverrides && typeof imported.volumeOverrides === 'object'
         ? imported.volumeOverrides
