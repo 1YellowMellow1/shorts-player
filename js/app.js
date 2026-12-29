@@ -177,9 +177,9 @@ function getAllClips() {
   return merged;
 }
 
-function rebuildPlaylist(resetIndex = false) {
+function rebuildPlaylist(resetIndex = false, options = {}) {
   const all = getAllClips();
-  activePlaylist = filterClipsByCategory(all, state.hiddenIds, state.category);
+  activePlaylist = filterClipsByCategory(all, state.hiddenIds, state.category, options);
   if (resetIndex || currentIndex >= activePlaylist.length) {
     currentIndex = 0;
   }
@@ -575,7 +575,7 @@ function selectCategory(categoryId) {
   state.category = categoryId;
   saveState();
   renderCategoryBar();
-  rebuildPlaylist(true);
+  rebuildPlaylist(true, { shuffle: true });
   consecutiveErrors = 0;
 
   if (!started) {
@@ -1249,8 +1249,8 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// Initialisierung
-rebuildPlaylist(true);
+// Initialisierung: bei jedem Öffnen frisch gemischt starten
+rebuildPlaylist(true, { shuffle: true });
 renderCategoryBar();
 updateMuteUI();
 updateMetaUI(getCurrentClip());

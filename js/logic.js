@@ -47,11 +47,26 @@ export function extractYouTubeId(input) {
 }
 
 /**
+ * Mischt ein Array per Fisher-Yates (ohne das Original zu verändern).
+ */
+export function shuffleArray(items, rng = Math.random) {
+  const copy = Array.isArray(items) ? [...items] : [];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/**
  * Filtert ausgeblendete Clips heraus.
  * Bei category === 'mix' werden die Kategorien abwechselnd sortiert (🧺 → 🔔 → 🚗 → ...),
  * damit nicht viele gleiche Themen hintereinander laufen.
+ * Mit options.shuffle === true werden sowohl die Clips als auch im Mix-Modus die
+ * Start-Kategorie frisch durchgemischt.
  */
-export function filterClipsByCategory(clips, hiddenIds, category) {
+export function filterClipsByCategory(clips, hiddenIds, category, options = {}) {
+  const { shuffle = false, rng = Math.random } = options || {};
   const hiddenSet = hiddenIds instanceof Set ? hiddenIds : new Set(hiddenIds || []);
   const visible = (Array.isArray(clips) ? clips : []).filter(
     (clip) => clip && clip.id && !hiddenSet.has(clip.id)
@@ -68,8 +83,17 @@ export function filterClipsByCategory(clips, hiddenIds, category) {
       buckets.get(key).push(clip);
     }
 
+    if (shuffle) {
+      for (const [key, list] of buckets.entries()) {
+        buckets.set(key, shuffleArray(list, rng));
+      }
+    }
+
+    const baseKeys = MIX_ORDER.filter((k) => buckets.has(k));
+    const offset = shuffle && baseKeys.length > 0 ? Math.floor(rng() * baseKeys.length) : 0;
+    const rotatedBase = [...baseKeys.slice(offset), ...baseKeys.slice(0, offset)];
     const orderedKeys = [
-      ...MIX_ORDER.filter((k) => buckets.has(k)),
+      ...rotatedBase,
       ...[...buckets.keys()].filter((k) => !MIX_ORDER.includes(k)),
     ];
 
@@ -88,7 +112,8 @@ export function filterClipsByCategory(clips, hiddenIds, category) {
     return interleaved;
   }
 
-  return visible.filter((clip) => clip.category === category);
+  const filtered = visible.filter((clip) => clip.category === category);
+  return shuffle ? shuffleArray(filtered, rng) : filtered;
 }
 
 /**
