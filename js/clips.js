@@ -10,11 +10,11 @@ export const CATEGORY_MAP = Object.fromEntries(
 );
 
 /**
- * 300 vorab gegen YouTube-oEmbed (/shorts/) verifizierte 9:16-Kurzvideos:
- * 100 Waschmaschinen, 100 Kirchenglocken, 100 Waschanlagen.
+ * Gesammelter Pool: 300 vorab gegen YouTube-oEmbed (/shorts/) geprüfte 9:16-Kurzvideos.
+ * Ausgespielt wird davon nur DEFAULT_CLIPS (siehe REMOVED_IDS am Dateiende).
  * Alle Clips laufen live über youtube-nocookie.com (keine lokalen Videodateien).
  */
-export const DEFAULT_CLIPS = [
+const ALL_CLIPS = [
   // Waschmaschinen (100 Clips, Lautstärke 85 %)
   {
     id: 'pf3-FuDy6X4',
@@ -2122,3 +2122,29 @@ export const DEFAULT_CLIPS = [
   },
 
 ];
+
+// Nach Sichtung von Titel, Kanal und Vorschaubild aussortiert: Zerstörung und
+// Schockeffekte, Animationen, Mutproben, Erklärvideos, Werbung, Clickbait und
+// Themenfremdes. Zum Zurückholen eines Videos nur seine ID hier löschen.
+const REMOVED_IDS = new Set([
+  // Waschmaschinen (39)
+  'JUv9M7E1dZc', 'YShOocjFH9g', 'IyPOQ89DCvg', 'wIzuQZ0pLH4', 'jVYF1B78nTA', '6LGiKygzTjc', 'oro7HdSRVXA',
+  'whc7H2GPl94', 'lHoJuhSfXnU', 'ixEtIWDq2Us', 't19fKaMbZzg', 'dl8nYmzvFhg', 'rpsjWe1rlgM', 'TivQsoBHGaA',
+  'ijFZKK0ePJ8', 'rnI_l2yHUQo', '85a7W4zRwps', 'wixRICiwWDI', 'IWImprgxjXQ', 'JFvCWenWPto', 'xv5TqMFA7M4',
+  'DRgLPFGhPmo', 'Fd2JrAmpfQU', 'W3Tgm2tK_Vc', 'GT_2fplucG4', 'SLAsJaXZaoo', 'mCfbNVZ1lEw', 'RiRS3qL1fHQ',
+  'KolAvzbCnEU', 'sVG_hv9s5MA', 'Sh2D7ylcrAI', 'b4DXGGRIhcQ', 'CQ3xHnmzdDw', 'AnEM_b54epA', 'IVYbDTA5v4c',
+  'j_UtBeYepLc', 'NXdqmoYdJtY', 'KLJse0poEa0', 'swWNsJ5G084',
+  // Glocken (18)
+  'duREWKYVUYA', '4LjsJ6tHfLQ', 'KOF6stnhma0', '5-prflttf0M', 'VMZepIrGp9k', 'xoADKthV5CA', 'DcWr7o5aRcY',
+  'fy14MfuIPhw', '9yJ6bMf0eOc', 'O4Q3T-rkoK8', 'vPXUf4LY9yk', 'DOCv5SRmZUk', 'TAooCsqG_Q0', 'OWxNwkHQYhE',
+  'NrffFms3izk', 'lY4sDkR-3yQ', 'MffU-T1YebU', 'e0CrwNZ7N-0',
+  // Waschanlagen (39)
+  'XEowqa7ZBBs', 'KSHqDNUaEK8', 'TGMjQSy5G5w', 'gEDFX94GNUU', 'dDVFk3vcmE8', 'qrjsV7vSaIc', 'ORAXqZ67lEY',
+  '7QO4cgic3pg', '4Q1r9lsUsXE', 'Ym2nYkrs8NY', 'hQscVPU5Zc0', '2AGgYv0wIJU', 'qA11HBtHQ68', 'Yl5i4Q9urZ8',
+  'NQcoX7y6owU', 'tdMTRm7iXQA', 'cZsjL3CQyqs', '-HnirlBHmmA', 'bbkVBbD8Xe0', 'n12krbU0Si0', 'Eiu4uszeewE',
+  'ugJTSYlLvSQ', 'mwx1JXYJ5KQ', '12UqO3BL2QU', 'pEv7Uea-Y4M', '8SMI8Q9XjwE', 'vxB1KdTAAxM', 'nG8uojnhFKs',
+  'syteQxS0Nkc', 'fwA7CfX66EM', 'DzvGUgt2vRM', 'BYpxrkvXTwU', 'P9CCBeplRwM', 'TSyYks8nk-0', 'Q1oyTpQ9bkA',
+  'bblqU3iQxn0', '7TkK-gaTOWA', 'jLhAk0J8y5w', 'Ng8T_WTYq8Y',
+]);
+
+export const DEFAULT_CLIPS = ALL_CLIPS.filter((clip) => !REMOVED_IDS.has(clip.id));
