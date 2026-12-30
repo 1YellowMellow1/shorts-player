@@ -3,6 +3,8 @@ import {
   clampVolume,
   extractYouTubeId,
   filterClipsByCategory,
+  sanitizeCustomClips,
+  stripEmojis,
 } from './logic.js';
 import { createWashGame } from './game.js';
 
@@ -25,8 +27,8 @@ function loadState() {
     if (!raw) return structuredClone(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
     return {
-      category: parsed.category || 'mix',
-      customClips: Array.isArray(parsed.customClips) ? parsed.customClips : [],
+      category: parsed.category && CATEGORY_MAP[parsed.category] ? parsed.category : 'mix',
+      customClips: sanitizeCustomClips(parsed.customClips),
       hiddenIds: Array.isArray(parsed.hiddenIds) ? parsed.hiddenIds : [],
       likedIds: Array.isArray(parsed.likedIds) ? parsed.likedIds : [],
       subscribedAuthors: Array.isArray(parsed.subscribedAuthors) ? parsed.subscribedAuthors : [],
@@ -75,6 +77,7 @@ let slideTimer = null;
 let loadingFallbackTimer = null;
 let lastTouchEndAt = 0;
 let loadedVideoId = null;
+let clipIdBeforeParent = null;
 
 const el = {
   stage: document.getElementById('stage'),
@@ -419,13 +422,31 @@ function updateMetaUI(clip) {
   updateAdjacentCards();
 }
 
-function showFeedback(kind) {
+function setFeedbackIcon(kind) {
   el.feedbackSvgPause.classList.toggle('hidden', kind !== 'pause');
   el.feedbackSvgPlay.classList.toggle('hidden', kind !== 'play');
   el.feedbackSvgReplay.classList.toggle('hidden', kind !== 'replay');
+}
+
+function clearPausedHint() {
+  clearTimeout(feedbackTimer);
+  el.centerFeedback.classList.remove('paused-hint', 'visible');
+}
+
+function showFeedback(kind, persistPausedHint = false) {
+  setFeedbackIcon(kind);
+  el.centerFeedback.classList.remove('paused-hint');
   el.centerFeedback.classList.add('visible');
   clearTimeout(feedbackTimer);
-  feedbackTimer = setTimeout(() => el.centerFeedback.classList.remove('visible'), 540);
+  feedbackTimer = setTimeout(() => {
+    if (persistPausedHint && isPausedByUser && started) {
+      setFeedbackIcon('play');
+      el.centerFeedback.classList.remove('visible');
+      el.centerFeedback.classList.add('paused-hint');
+    } else {
+      el.centerFeedback.classList.remove('visible');
+    }
+  }, 460);
 }
 
 function showToast(msg) {
@@ -460,6 +481,8 @@ function loadYouTubeApi() {
   tag.src = 'https://www.youtube.com/iframe_api';
   tag.async = true;
   tag.onerror = () => {
+    ytApiRequested = false;
+    tag.remove();
     showEmptyState('YouTube konnte nicht geladen werden', 'Bitte prüfe die Internetverbindung.');
   };
   document.head.appendChild(tag);
@@ -542,6 +565,7 @@ function onPlayerStateChange(event) {
   if (event.data === YTState.PLAYING) {
     consecutiveErrors = 0;
     isPausedByUser = false;
+    clearPausedHint();
     el.emptyOverlay.classList.add('hidden');
     revealPlayerFrame();
   } else if (event.data === YTState.ENDED) {
@@ -577,6 +601,7 @@ function playClip(clip) {
   el.progressFill.style.width = '0%';
   updateMetaUI(clip);
   isPausedByUser = false;
+  clearPausedHint();
 
   if (!playerReady || !player) return;
 
@@ -609,6 +634,7 @@ function restartCurrentClip() {
   if (!clip || !playerReady || !player) return;
   const startSec = Number.isFinite(clip.startSeconds) && clip.startSeconds > 0 ? clip.startSeconds : 0;
   try {
+    clearPausedHint();
     player.seekTo(startSec, true);
     player.playVideo();
   } catch {
@@ -669,7 +695,20 @@ function showEmptyState(title, text) {
   el.emptyOverlay.classList.remove('hidden');
 }
 
+function cancelPendingSlide() {
+  clearTimeout(slideTimer);
+  slideTimer = null;
+  isSliding = false;
+  isDragging = false;
+  touchStartY = null;
+  el.stage.classList.remove('is-dragging');
+  el.feedTrack.style.transition = 'none';
+  el.feedTrack.style.transform = 'translate3d(0, 0, 0)';
+}
+
 function selectCategory(categoryId) {
+  cancelPendingSlide();
+  clearPausedHint();
   if (state.category === categoryId) {
     if (started) restartCurrentClip();
     return;
@@ -697,6 +736,7 @@ function animateSlide(dir) {
   if (!started || isSliding || !activePlaylist.length) return;
 
   isSliding = true;
+  clearPausedHint();
   el.stage.classList.remove('is-dragging');
   clearTimeout(slideTimer);
   el.feedTrack.style.transition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
@@ -736,10 +776,11 @@ function togglePlayPause() {
     if (YTState && code === YTState.PLAYING) {
       player.pauseVideo();
       isPausedByUser = true;
-      showFeedback('pause');
+      showFeedback('pause', true);
     } else {
       player.playVideo();
       isPausedByUser = false;
+      clearPausedHint();
       showFeedback('play');
     }
   } catch {
@@ -819,6 +860,7 @@ function startHold(event) {
 
 /* Elternbereich */
 function openParentModal() {
+  clipIdBeforeParent = getCurrentClip()?.id || null;
   pausePlayerSafely();
   renderManageList();
   refreshExportText();
@@ -828,9 +870,25 @@ function openParentModal() {
 function closeParentModal() {
   el.parentModal.classList.add('hidden');
   rebuildPlaylist(false);
-  if (started) {
-    playClip(getCurrentClip());
+  const clip = getCurrentClip();
+  if (!started) {
+    updateMetaUI(clip);
+    return;
   }
+  if (clip && clip.id === clipIdBeforeParent && playerReady && player) {
+    updateMetaUI(clip);
+    if (!isPausedByUser) {
+      try {
+        player.setVolume(clampVolume(clip.volume, 80));
+        if (!isMuted) player.unMute();
+        player.playVideo();
+      } catch {
+        playClip(clip);
+      }
+    }
+    return;
+  }
+  playClip(clip);
 }
 
 function switchTab(tabName) {
@@ -1010,7 +1068,7 @@ async function handleAddClip(event) {
     // Offline oder CORS-Block: eigenen Titel oder Fallback nutzen
   }
 
-  const manualTitle = el.addTitle.value.trim();
+  const manualTitle = stripEmojis(el.addTitle.value);
   if (!oembedOk && !manualTitle) {
     el.btnAddSubmit.disabled = false;
     el.btnAddSubmit.textContent = 'Prüfen & hinzufügen';
@@ -1025,19 +1083,19 @@ async function handleAddClip(event) {
   const startRaw = el.addStart.value.trim();
   const endRaw = el.addEnd.value.trim();
   const startSeconds = startRaw !== '' ? Math.max(0, Number(startRaw)) : undefined;
-  const endSeconds = endRaw !== '' ? Math.max(1, Number(endRaw)) : undefined;
-  if (startSeconds !== undefined && endSeconds !== undefined && endSeconds <= startSeconds) {
+  const endSeconds = endRaw !== '' ? Number(endRaw) : undefined;
+  if (endSeconds !== undefined && (!Number.isFinite(endSeconds) || endSeconds <= 0 || endSeconds <= (startSeconds || 0))) {
     el.btnAddSubmit.disabled = false;
     el.btnAddSubmit.textContent = 'Prüfen & hinzufügen';
-    setStatusBox(el.addStatus, 'Die End-Sekunde muss größer als die Start-Sekunde sein.', true);
+    setStatusBox(el.addStatus, 'Die End-Sekunde muss größer als 0 und größer als die Start-Sekunde sein.', true);
     return;
   }
 
   const newClip = {
     id: videoId,
     category: el.addCategory.value,
-    title: manualTitle || fetchedTitle || `Video ${videoId}`,
-    author: fetchedAuthor,
+    title: manualTitle || stripEmojis(fetchedTitle) || `Video ${videoId}`,
+    author: stripEmojis(fetchedAuthor) || 'YouTube',
     volume: clampVolume(el.addVolume.value, 80),
   };
   if (startSeconds !== undefined && Number.isFinite(startSeconds)) {
@@ -1158,6 +1216,10 @@ el.btnReplay.addEventListener('click', () => {
 el.btnEmptyRetry.addEventListener('click', () => {
   consecutiveErrors = 0;
   el.emptyOverlay.classList.add('hidden');
+  if (!playerReady || !player) {
+    loadYouTubeApi();
+    return;
+  }
   playClip(getCurrentClip());
 });
 
@@ -1241,7 +1303,12 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') washGame.close();
     return;
   }
-  if (!el.parentModal.classList.contains('hidden') || !el.gateOverlay.classList.contains('hidden')) {
+  if (!el.parentModal.classList.contains('hidden')) {
+    if (e.key === 'Escape') closeParentModal();
+    return;
+  }
+  if (!el.gateOverlay.classList.contains('hidden')) {
+    if (e.key === 'Escape') closeGate(true);
     return;
   }
   if (!started) return;
@@ -1311,7 +1378,10 @@ el.btnDoImport.addEventListener('click', () => {
     if (!imported || typeof imported !== 'object') {
       throw new Error('Ungültiges Format');
     }
-    state.customClips = Array.isArray(imported.customClips) ? imported.customClips : [];
+    state.customClips = sanitizeCustomClips(imported.customClips);
+    if (imported.category && CATEGORY_MAP[imported.category]) {
+      state.category = imported.category;
+    }
     state.hiddenIds = Array.isArray(imported.hiddenIds) ? imported.hiddenIds : [];
     state.likedIds = Array.isArray(imported.likedIds) ? imported.likedIds : [];
     state.subscribedAuthors = Array.isArray(imported.subscribedAuthors)

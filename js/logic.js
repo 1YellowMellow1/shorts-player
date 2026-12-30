@@ -136,3 +136,61 @@ export function clampVolume(value, fallback = 80) {
   if (!Number.isFinite(num)) return fallback;
   return Math.max(30, Math.min(100, Math.round(num)));
 }
+
+const EMOJI_RE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u2600-\u27BF\u23F0-\u23FF\uFE0E\uFE0F\u200D\u20E3]/gu;
+
+/**
+ * Entfernt Emojis/Piktogramme und normalisiert überflüssige Leerzeichen.
+ */
+export function stripEmojis(input) {
+  return String(input || '')
+    .replace(EMOJI_RE, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s|\-–—:,;•·]+/, '')
+    .replace(/[\s|\-–—:,;•·]+$/, '')
+    .trim();
+}
+
+/**
+ * Prüft und bereinigt benutzerdefinierte Clips (aus localStorage oder JSON-Import).
+ */
+export function sanitizeCustomClips(rawClips, validCategories = MIX_ORDER) {
+  if (!Array.isArray(rawClips)) return [];
+  const allowed = new Set(validCategories);
+  const seen = new Set();
+  const out = [];
+  for (const item of rawClips) {
+    if (!item || typeof item !== 'object') continue;
+    const id = extractYouTubeId(item.id);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const category = allowed.has(item.category) ? item.category : 'waschmaschine';
+    const title = stripEmojis(item.title) || `Video ${id}`;
+    const author = stripEmojis(item.author) || 'YouTube';
+    const clip = {
+      id,
+      category,
+      title,
+      author,
+      volume: clampVolume(item.volume, 80),
+    };
+    const startRaw = item.startSeconds;
+    const endRaw = item.endSeconds;
+    const startSec = Number(startRaw);
+    const endSec = Number(endRaw);
+    if (startRaw !== undefined && startRaw !== '' && Number.isFinite(startSec) && startSec > 0) {
+      clip.startSeconds = startSec;
+    }
+    if (
+      endRaw !== undefined &&
+      endRaw !== '' &&
+      Number.isFinite(endSec) &&
+      endSec > 0 &&
+      endSec > (clip.startSeconds || 0)
+    ) {
+      clip.endSeconds = endSec;
+    }
+    out.push(clip);
+  }
+  return out;
+}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shorts-player-shell-v15';
+const CACHE_NAME = 'shorts-player-shell-v16';
 const APP_SHELL = [
   './',
   './index.html',
@@ -60,6 +60,14 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request))
+      .catch(() =>
+        caches.match(request).then((hit) => {
+          if (hit) return hit;
+          if (request.mode === 'navigate') {
+            return caches.match('./index.html');
+          }
+          return undefined;
+        })
+      )
   );
 });

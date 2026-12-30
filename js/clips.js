@@ -376,7 +376,7 @@ const ALL_CLIPS = [
   {
     id: 'ixEtIWDq2Us',
     category: 'waschmaschine',
-    title: 'samsung crazy unbalanced spin @wizer163',
+    title: 'samsung crazy unbalanced spin',
     author: 'Rybnovskiy',
     volume: 85,
   },

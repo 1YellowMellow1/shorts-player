@@ -209,8 +209,8 @@ function drawLaundry(ctx, kind, color, s, wet = 0) {
     ctx.fillStyle = 'rgba(255,255,255,0.48)';
     ctx.fillRect(-0.44 * h, -0.6 * h, 0.62 * h, 0.09 * h);
     // Ferse & Spitze
+    circle(ctx, -0.22 * h, 0.32 * h, 0.2 * h, 'rgba(255,255,255,0.68)');
     ctx.fillStyle = 'rgba(255,255,255,0.68)';
-    circle(ctx, -0.22 * h, 0.32 * h, 0.2 * h);
     ctx.beginPath();
     ctx.arc(0.58 * h, 0.62 * h, 0.24 * h, -0.4, 2.2);
     ctx.fill();
@@ -335,6 +335,7 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
   let doorOpenAmount = 1;
   let dialAngle = -Math.PI / 2;
   let doneTime = 0;
+  let ignoringBackPop = false;
   let items = [];
   let bubbles = [];
   let drops = [];
@@ -431,20 +432,30 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
 
   function wireDrag(button, item) {
     let start = null;
+    let activePointerId = null;
     let ghost = null;
     const move = (event) => {
+      if (!ghost) return;
       const rect = root.getBoundingClientRect();
       ghost.style.transform = `translate(${event.clientX - rect.left - 34}px, ${event.clientY - rect.top - 34}px)`;
     };
     const finish = () => {
       start = null;
+      activePointerId = null;
       ghost?.remove();
       ghost = null;
       button.classList.remove('dragging');
     };
     button.addEventListener('pointerdown', (event) => {
+      if (activePointerId !== null) return;
+      activePointerId = event.pointerId;
       start = { x: event.clientX, y: event.clientY };
-      button.setPointerCapture(event.pointerId);
+      try {
+        button.setPointerCapture(event.pointerId);
+      } catch {
+        // synthetische oder bereits inaktive Pointer-IDs tolerieren
+      }
+      ghost?.remove();
       ghost = document.createElement('div');
       ghost.className = 'game-ghost';
       ghost.appendChild(itemCanvas(item, 68));
@@ -453,14 +464,15 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
       move(event);
     });
     button.addEventListener('pointermove', (event) => {
-      if (start && ghost) move(event);
+      if (event.pointerId !== activePointerId || !start || !ghost) return;
+      move(event);
     });
     button.addEventListener('pointerup', (event) => {
-      if (!start) return;
+      if (event.pointerId !== activePointerId || !start) return;
       const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
       const point = toStage(event);
       finish();
-      if (moved < 12) {
+      if (moved < 12 || !layout) {
         dispatch({ type: 'add', id: item.id });
         return;
       }
@@ -471,7 +483,9 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
         dispatch({ type: 'add', id: item.id }, { x: dx * scale, y: dy * scale });
       }
     });
-    button.addEventListener('pointercancel', finish);
+    button.addEventListener('pointercancel', (event) => {
+      if (event.pointerId === activePointerId) finish();
+    });
     button.addEventListener('click', (event) => {
       if (event.detail === 0) dispatch({ type: 'add', id: item.id });
     });
@@ -498,6 +512,7 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
     dock.textContent = '';
     dock.dataset.phase = state.phase;
     drumBtn.setAttribute('aria-label', state.phase === 'close' ? 'Tür schließen' : 'Trommel');
+    drumBtn.classList.toggle('hidden', ['spin', 'stop', 'done'].includes(state.phase));
 
     if (state.phase === 'load') {
       const grid = document.createElement('div');
@@ -1357,14 +1372,18 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
     if (!layout) return;
     ctx.clearRect(0, 0, layout.width, layout.height);
     drawRoom();
-    const force = state.phase === 'spin' || state.phase === 'stop' ? state.rpm / 1600 : 0;
-    ctx.save();
-    ctx.translate(Math.sin(clock * 71) * force * 3.5, Math.cos(clock * 57) * force * 2);
-    drawBody();
-    drawDrum();
-    drawDoor();
-    ctx.restore();
-    if (state.phase === 'done' && doneTime > 0.5) drawGarden();
+    const gardenAppear = state.phase === 'done' && doneTime > 0.5 ? Math.min(1, (doneTime - 0.5) / 0.8) : 0;
+    if (gardenAppear < 1) {
+      const force = state.phase === 'spin' || state.phase === 'stop' ? state.rpm / 1600 : 0;
+      ctx.save();
+      ctx.globalAlpha = 1 - gardenAppear;
+      ctx.translate(Math.sin(clock * 71) * force * 3.5, Math.cos(clock * 57) * force * 2);
+      drawBody();
+      drawDrum();
+      drawDoor();
+      ctx.restore();
+    }
+    if (gardenAppear > 0) drawGarden();
   }
 
   /* ---------- Ablauf ---------- */
@@ -1421,7 +1440,9 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
     resize();
     dockKey = '';
     renderDock();
-    history.pushState({ washGame: true }, '');
+    if (!ignoringBackPop && !history.state?.washGame) {
+      history.pushState({ washGame: true }, '');
+    }
     start();
   }
 
@@ -1432,7 +1453,10 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
     sound.suspend();
     root.classList.add('hidden');
     root.querySelectorAll('.game-ghost').forEach((node) => node.remove());
-    if (!fromHistory && history.state?.washGame) history.back();
+    if (!fromHistory && history.state?.washGame) {
+      ignoringBackPop = true;
+      history.back();
+    }
     onClose?.();
   }
 
@@ -1450,7 +1474,16 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
       nudge();
     }
   });
-  window.addEventListener('popstate', () => closeGame({ fromHistory: true }));
+  window.addEventListener('popstate', () => {
+    if (ignoringBackPop) {
+      ignoringBackPop = false;
+      if (open && !history.state?.washGame) {
+        history.pushState({ washGame: true }, '');
+      }
+      return;
+    }
+    closeGame({ fromHistory: true });
+  });
   document.addEventListener('visibilitychange', () => {
     if (!open) return;
     if (document.hidden) sound.suspend();
