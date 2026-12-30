@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shorts-player-shell-v16';
+const CACHE_NAME = 'shorts-player-shell-v17';
 const APP_SHELL = [
   './',
   './index.html',
@@ -20,7 +20,18 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) =>
+        Promise.all(
+          APP_SHELL.map(async (url) => {
+            // HTTP-Cache (z. B. max-age=600 auf GitHub Pages) beim Update immer umgehen
+            const response = await fetch(url, { cache: 'reload' });
+            if (!response.ok) {
+              throw new Error(`SW install fetch failed: ${url} (${response.status})`);
+            }
+            await cache.put(url, response);
+          })
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -50,9 +61,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-First mit Cache-Fallback: Updates kommen sofort beim ersten Reload an
+  // Network-First mit Cache-Revalidierung & Cache-Fallback: Updates kommen sofort an
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.ok && response.type === 'basic') {
           const copy = response.clone();
