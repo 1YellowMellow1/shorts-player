@@ -87,6 +87,9 @@ const el = {
   ytFrameWrap: document.getElementById('yt-frame-wrap'),
   touchShield: document.getElementById('touch-shield'),
   centerFeedback: document.getElementById('center-feedback'),
+  feedbackSvgPause: document.getElementById('feedback-svg-pause'),
+  feedbackSvgPlay: document.getElementById('feedback-svg-play'),
+  feedbackSvgReplay: document.getElementById('feedback-svg-replay'),
   statusToast: document.getElementById('status-toast'),
   categoryBar: document.getElementById('category-bar'),
   lockBtn: document.getElementById('lock-btn'),
@@ -416,11 +419,13 @@ function updateMetaUI(clip) {
   updateAdjacentCards();
 }
 
-function showFeedback(symbol) {
-  el.centerFeedback.textContent = symbol;
+function showFeedback(kind) {
+  el.feedbackSvgPause.classList.toggle('hidden', kind !== 'pause');
+  el.feedbackSvgPlay.classList.toggle('hidden', kind !== 'play');
+  el.feedbackSvgReplay.classList.toggle('hidden', kind !== 'replay');
   el.centerFeedback.classList.add('visible');
   clearTimeout(feedbackTimer);
-  feedbackTimer = setTimeout(() => el.centerFeedback.classList.remove('visible'), 520);
+  feedbackTimer = setTimeout(() => el.centerFeedback.classList.remove('visible'), 540);
 }
 
 function showToast(msg) {
@@ -506,7 +511,7 @@ function onPlayerReady() {
       } else {
         playClip(clip);
       }
-      showToast('Tippe auf 🔇 für Ton');
+      showToast('Tippe rechts auf Ton zum Einschalten');
     } catch {
       playClip(clip);
     }
@@ -731,11 +736,11 @@ function togglePlayPause() {
     if (YTState && code === YTState.PLAYING) {
       player.pauseVideo();
       isPausedByUser = true;
-      showFeedback('⏸');
+      showFeedback('pause');
     } else {
       player.playVideo();
       isPausedByUser = false;
-      showFeedback('▶');
+      showFeedback('play');
     }
   } catch {
     // ignorieren
@@ -863,7 +868,7 @@ function renderManageList() {
   const summary = document.createElement('div');
   summary.className = 'manage-sub';
   summary.style.marginBottom = '4px';
-  summary.textContent = `${fullList.length} Videos gesamt (${counts.waschmaschine} 🧺 • ${counts.glocken} 🔔 • ${counts.waschanlage} 🚗)`;
+  summary.textContent = `${fullList.length} Videos gesamt (${counts.waschmaschine} Waschmaschinen · ${counts.glocken} Glocken · ${counts.waschanlage} Waschanlagen)`;
   el.manageList.appendChild(summary);
 
   if (!all.length) {
@@ -876,7 +881,7 @@ function renderManageList() {
 
   for (const clip of all) {
     const isHidden = hiddenSet.has(clip.id);
-    const cat = CATEGORY_MAP[clip.category] || { emoji: '🎬', label: clip.category };
+    const cat = CATEGORY_MAP[clip.category] || { label: clip.category };
 
     const card = document.createElement('div');
     card.className = `manage-item${isHidden ? ' is-hidden' : ''}`;
@@ -895,11 +900,11 @@ function renderManageList() {
 
     const title = document.createElement('div');
     title.className = 'manage-title';
-    title.textContent = `${cat.emoji} ${clip.title}`;
+    title.textContent = clip.title;
 
     const sub = document.createElement('div');
     sub.className = 'manage-sub';
-    sub.textContent = `${clip.author || 'YouTube'} • ${clip.id}${clip.isCustom ? ' • Eigen' : ''}`;
+    sub.textContent = `${cat.label} · ${clip.author || 'YouTube'} · ${clip.id}${clip.isCustom ? ' · Eigen' : ''}`;
 
     meta.append(title, sub);
     top.append(img, meta);
@@ -924,7 +929,12 @@ function renderManageList() {
       state.volumeOverrides[clip.id] = val;
       saveState();
     });
-    volWrap.append('🔊', volSlider, volText);
+    const volIcon = svgEl('svg', { viewBox: '0 0 24 24', class: 'manage-vol-svg', 'aria-hidden': 'true' });
+    svgEl('path', {
+      fill: 'currentColor',
+      d: 'M3 9v6h4l5 5V4L7 9H3Zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02Z',
+    }, volIcon);
+    volWrap.append(volIcon, volSlider, volText);
 
     const toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
@@ -1142,7 +1152,7 @@ el.btnMute.addEventListener('click', toggleMute);
 el.btnReplay.addEventListener('click', () => {
   if (!started) return;
   restartCurrentClip();
-  showFeedback('🔁');
+  showFeedback('replay');
 });
 
 el.btnEmptyRetry.addEventListener('click', () => {

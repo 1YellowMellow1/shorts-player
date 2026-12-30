@@ -49,7 +49,20 @@
             role="region"
             aria-label="Videobereich. Tippen für Pause oder Weiter, wischen für nächstes Video."
           >
-            <div class="center-feedback" id="center-feedback" aria-hidden="true">▶</div>
+            <div class="center-feedback" id="center-feedback" aria-hidden="true">
+              <svg viewBox="0 0 24 24" id="feedback-svg-pause" class="hidden">
+                <path fill="currentColor" d="M6.5 5h3.5v14H6.5V5Zm7.5 0h3.5v14H14V5Z" />
+              </svg>
+              <svg viewBox="0 0 24 24" id="feedback-svg-play">
+                <path fill="currentColor" d="M8 5v14l11-7Z" />
+              </svg>
+              <svg viewBox="0 0 24 24" id="feedback-svg-replay" class="hidden">
+                <path
+                  fill="currentColor"
+                  d="M12 5V2L7 6l5 4V7c3.31 0 6 2.69 6 6a6 6 0 0 1-10.24 4.24l-1.42 1.42A8 8 0 0 0 20 13c0-4.42-3.58-8-8-8Z"
+                />
+              </svg>
+            </div>
             <div class="status-toast hidden" id="status-toast" role="status" aria-live="polite"></div>
           </div>
 
@@ -222,16 +235,36 @@
           <!-- Keine Clips / Offline-Hinweis -->
           <section class="overlay empty-overlay hidden" id="empty-overlay" aria-label="Hinweis">
             <div class="overlay-card">
-              <div class="break-emoji" aria-hidden="true">📡</div>
+              <div class="empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 8.82a15 15 0 0 1 20 0" />
+                  <path d="M5 12.86a10 10 0 0 1 14 0" />
+                  <path d="M8.5 16.43a5 5 0 0 1 7 0" />
+                  <line x1="12" y1="20" x2="12.01" y2="20" stroke-width="2.5" />
+                  <line x1="3" y1="3" x2="21" y2="21" stroke="#ff4e45" />
+                </svg>
+              </div>
               <h2 class="overlay-title" id="empty-title">Gerade kein Video verfügbar</h2>
               <p class="overlay-text" id="empty-text">
                 Bitte prüfe das WLAN oder wähle eine andere Kategorie.
               </p>
               <button type="button" class="primary-big-btn" id="btn-empty-retry">
-                <span aria-hidden="true">🔁</span> Nochmal versuchen
+                <svg viewBox="0 0 24 24" class="btn-inline-svg" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M12 5V2L7 6l5 4V7c3.31 0 6 2.69 6 6a6 6 0 0 1-10.24 4.24l-1.42 1.42A8 8 0 0 0 20 13c0-4.42-3.58-8-8-8Z"
+                  />
+                </svg>
+                Nochmal versuchen
               </button>
               <button type="button" class="secondary-big-btn" id="btn-empty-game">
-                <span aria-hidden="true">🎮</span> Waschmaschine spielen
+                <svg viewBox="0 0 24 24" class="btn-inline-svg" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm0 2v3h12V4H6Zm6 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Zm0 2a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7Zm-4-5.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z"
+                  />
+                </svg>
+                Waschmaschine spielen
               </button>
             </div>
           </section>
@@ -245,8 +278,25 @@
             aria-label="Waschmaschinen-Spiel"
           >
             <div class="game-top">
-              <button type="button" class="game-round-btn" id="game-close" aria-label="Spiel schließen">✕</button>
-              <button type="button" class="game-round-btn" id="game-mute" aria-label="Ton ausschalten">🔊</button>
+              <button type="button" class="game-round-btn" id="game-close" aria-label="Spiel schließen">
+                <svg viewBox="0 0 24 24" class="game-top-svg" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+              <button type="button" class="game-round-btn" id="game-mute" aria-label="Ton ausschalten">
+                <svg viewBox="0 0 24 24" class="game-top-svg" id="game-mute-on" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z"
+                  />
+                </svg>
+                <svg viewBox="0 0 24 24" class="game-top-svg hidden" id="game-mute-off" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z"
+                  />
+                </svg>
+              </button>
             </div>
             <div class="game-stage" id="game-stage">
               <canvas id="game-canvas" aria-hidden="true"></canvas>
@@ -280,7 +330,7 @@
               data-tab="add"
               aria-selected="true"
             >
-              ➕ Hinzufügen
+              Hinzufügen
             </button>
             <button
               type="button"
@@ -290,7 +340,7 @@
               data-tab="list"
               aria-selected="false"
             >
-              📋 Videos
+              Videos
             </button>
             <button
               type="button"
@@ -300,7 +350,7 @@
               data-tab="settings"
               aria-selected="false"
             >
-              ⚙️ Einstellungen
+              Einstellungen
             </button>
           </div>
 
@@ -322,9 +372,9 @@
                 <label class="field">
                   <span class="field-label">Kategorie</span>
                   <select id="add-category" class="text-input">
-                    <option value="waschmaschine">🧺 Waschmaschinen</option>
-                    <option value="glocken">🔔 Glocken</option>
-                    <option value="waschanlage">🚗 Waschanlagen</option>
+                    <option value="waschmaschine">Waschmaschinen</option>
+                    <option value="glocken">Glocken</option>
+                    <option value="waschanlage">Waschanlagen</option>
                   </select>
                 </label>
 
@@ -366,9 +416,9 @@
               <div class="list-toolbar">
                 <select id="manage-filter" class="text-input" aria-label="Liste filtern">
                   <option value="all">Alle Kategorien</option>
-                  <option value="waschmaschine">🧺 Waschmaschinen</option>
-                  <option value="glocken">🔔 Glocken</option>
-                  <option value="waschanlage">🚗 Waschanlagen</option>
+                  <option value="waschmaschine">Waschmaschinen</option>
+                  <option value="glocken">Glocken</option>
+                  <option value="waschanlage">Waschanlagen</option>
                 </select>
                 <button type="button" class="btn btn-ghost" id="btn-restore-defaults">
                   Standardliste

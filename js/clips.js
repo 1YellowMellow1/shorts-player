@@ -1,8 +1,8 @@
 export const CATEGORIES = [
-  { id: 'waschmaschine', label: 'Waschmaschinen', emoji: '🧺', color: '#38bdf8' },
-  { id: 'glocken', label: 'Glocken', emoji: '🔔', color: '#f59e0b' },
-  { id: 'waschanlage', label: 'Waschanlagen', emoji: '🚗', color: '#34d399' },
-  { id: 'mix', label: 'Mix', emoji: '🎲', color: '#a78bfa' },
+  { id: 'waschmaschine', label: 'Waschmaschinen', color: '#38bdf8' },
+  { id: 'glocken', label: 'Glocken', color: '#f59e0b' },
+  { id: 'waschanlage', label: 'Waschanlagen', color: '#34d399' },
+  { id: 'mix', label: 'Mix', color: '#a78bfa' },
 ];
 
 export const CATEGORY_MAP = Object.fromEntries(
@@ -111,7 +111,7 @@ const ALL_CLIPS = [
     id: 'qsu4r0OMZU4',
     category: 'waschmaschine',
     title: 'Bosch crazy ramp up to 1600 rpm and slowdown',
-    author: '🫧Washermax🫧',
+    author: 'Washermax',
     volume: 85,
   },
   {
@@ -131,7 +131,7 @@ const ALL_CLIPS = [
   {
     id: 'YShOocjFH9g',
     category: 'waschmaschine',
-    title: 'So schleudert die Waschmaschine das Wasser raus 🌀',
+    title: 'So schleudert die Waschmaschine das Wasser raus',
     author: 'Wissensvorsprung',
     volume: 85,
   },
@@ -334,7 +334,7 @@ const ALL_CLIPS = [
   {
     id: 'anlKsqvtN9c',
     category: 'waschmaschine',
-    title: 'AEG LWR9W80609 Waschtrockner Waschmaschine ❌Trockenvorgang❌',
+    title: 'AEG LWR9W80609 Waschtrockner Waschmaschine Trockenvorgang',
     author: 'ultraast',
     volume: 85,
   },
@@ -369,7 +369,7 @@ const ALL_CLIPS = [
   {
     id: 'eyp8CCasXPI',
     category: 'waschmaschine',
-    title: '🔊 1400 RPM Spin Speed Sound Of Samsung Front Load Washing Machine! 🌀',
+    title: '1400 RPM Spin Speed Sound Of Samsung Front Load Washing Machine!',
     author: 'DeviceBAR',
     volume: 85,
   },
@@ -474,14 +474,14 @@ const ALL_CLIPS = [
   {
     id: 'wixRICiwWDI',
     category: 'waschmaschine',
-    title: 'LG VX Crazy unbalanced spin Jumping⚠️',
+    title: 'LG VX Crazy unbalanced spin Jumping',
     author: 'Washer Lover 2008',
     volume: 85,
   },
   {
     id: 'JpvBH2JgXIY',
     category: 'waschmaschine',
-    title: 'LG Washing Machine Spinning Speed is 🔥 ❤️',
+    title: 'LG Washing Machine Spinning Speed is',
     author: 'RedWineTech',
     volume: 85,
   },
@@ -524,7 +524,7 @@ const ALL_CLIPS = [
     id: 'jIrABEe_bmI',
     category: 'waschmaschine',
     title: 'ASMR_Hand/Wool wash’lg',
-    author: 'Lg washer🧽',
+    author: 'Lg washer',
     volume: 85,
   },
   {
@@ -551,7 +551,7 @@ const ALL_CLIPS = [
   {
     id: 'xv5TqMFA7M4',
     category: 'waschmaschine',
-    title: 'Samsung VS LG Washing Machine End Tune.. Which Ones Win 👀',
+    title: 'Samsung VS LG Washing Machine End Tune.. Which Ones Win',
     author: 'AetherStudio',
     volume: 85,
   },
@@ -572,7 +572,7 @@ const ALL_CLIPS = [
   {
     id: 'Fd2JrAmpfQU',
     category: 'waschmaschine',
-    title: 'Lg Washvare - Very unbalanced spin without stop 🛑',
+    title: 'Lg Washvare - Very unbalanced spin without stop',
     author: 'Washer Lover 2008',
     volume: 85,
   },
@@ -628,7 +628,7 @@ const ALL_CLIPS = [
   {
     id: 'sVG_hv9s5MA',
     category: 'waschmaschine',
-    title: 'Clean Blanket In Washing Machine ✨',
+    title: 'Clean Blanket In Washing Machine',
     author: 'Vlogger Silpi',
     volume: 85,
   },
@@ -642,7 +642,7 @@ const ALL_CLIPS = [
   {
     id: 'b4DXGGRIhcQ',
     category: 'waschmaschine',
-    title: 'Washing Machine Spin Cycle 🌀',
+    title: 'Washing Machine Spin Cycle',
     author: 'The Quiet Machines',
     volume: 85,
   },
@@ -656,14 +656,14 @@ const ALL_CLIPS = [
   {
     id: 'AnEM_b54epA',
     category: 'waschmaschine',
-    title: 'Pakistan\'s Village Washing Machine Is Pure Genius! 😱',
+    title: 'Pakistan\'s Village Washing Machine Is Pure Genius!',
     author: 'factmayra',
     volume: 85,
   },
   {
     id: 'IVYbDTA5v4c',
     category: 'waschmaschine',
-    title: 'I Turned a BROKEN Washing Machine Into a POWER GENERATOR! ⚡🤯',
+    title: 'I Turned a BROKEN Washing Machine Into a POWER GENERATOR!',
     author: 'The Oddhouse Family',
     volume: 85,
   },
@@ -698,7 +698,7 @@ const ALL_CLIPS = [
   {
     id: 'swWNsJ5G084',
     category: 'waschmaschine',
-    title: 'How a Front-Load Drum Washing Machine Actually Works 🔄🫧',
+    title: 'How a Front-Load Drum Washing Machine Actually Works',
     author: 'Toonventor',
     volume: 85,
   },
@@ -973,7 +973,7 @@ const ALL_CLIPS = [
   {
     id: 'Z8yPRlHjyzQ',
     category: 'glocken',
-    title: 'Angelus 11:00 Uhr aus Sicht vom Neu Platzierten Brunnen ⛲️',
+    title: 'Angelus 11:00 Uhr aus Sicht vom Neu Platzierten Brunnen',
     author: 'Römisch - Katholische Kirche Kriessern',
     volume: 65,
   },
@@ -1050,7 +1050,7 @@ const ALL_CLIPS = [
   {
     id: 'KOF6stnhma0',
     category: 'glocken',
-    title: 'Wenn der Pitter kommt, muss selbst der Dom Platz machen! 🔔😉',
+    title: 'Wenn der Pitter kommt, muss selbst der Dom Platz machen!',
     author: 'Veedel-Liebe',
     volume: 65,
   },
@@ -1078,7 +1078,7 @@ const ALL_CLIPS = [
   {
     id: '3GCoNfe-pSA',
     category: 'glocken',
-    title: 'Kirchenglocken läuten: Wenn das Timing perfekt ist 🔔🙏',
+    title: 'Kirchenglocken läuten: Wenn das Timing perfekt ist',
     author: 'Der Dom',
     volume: 65,
   },
@@ -1162,7 +1162,7 @@ const ALL_CLIPS = [
   {
     id: 'DcWr7o5aRcY',
     category: 'glocken',
-    title: 'Die gefährlichste Art, eine Glocke zu läuten! 😳🔔',
+    title: 'Die gefährlichste Art, eine Glocke zu läuten!',
     author: 'Mindsetshift26',
     volume: 65,
   },
@@ -1190,15 +1190,15 @@ const ALL_CLIPS = [
   {
     id: 'W742NKt23Ng',
     category: 'glocken',
-    title: 'Johanneskirche Freiburg Kirchenglocken läuten Glockenläuten Glockengeläut 🔔🇩',
+    title: 'Johanneskirche Freiburg Kirchenglocken läuten Glockenläuten Glockengeläut',
     author: 'fichtenzaepfle',
     volume: 65,
   },
   {
     id: 'LKAoZWbZ650',
     category: 'glocken',
-    title: 'Glockenturm bestiegen und Glocken ganz nah erlebt😃einfach faszinierend 😃ein ',
-    author: 'Aktive Christine Ü60😄 auf Tour',
+    title: 'Glockenturm bestiegen und Glocken ganz nah erlebteinfach faszinierend ein',
+    author: 'Aktive Christine Ü60 auf Tour',
     volume: 65,
   },
   {
@@ -1239,21 +1239,21 @@ const ALL_CLIPS = [
   {
     id: 'O4Q3T-rkoK8',
     category: 'glocken',
-    title: 'Er steht auf der Glocke! 🔔',
+    title: 'Er steht auf der Glocke!',
     author: 'HerzFrame',
     volume: 65,
   },
   {
     id: 'vPXUf4LY9yk',
     category: 'glocken',
-    title: 'Was hängt ganz oben im Kirchturm? 🔔',
+    title: 'Was hängt ganz oben im Kirchturm?',
     author: 'Kurzwissenclips',
     volume: 65,
   },
   {
     id: 'DOCv5SRmZUk',
     category: 'glocken',
-    title: '# Big bell # short video video 🔔🔔',
+    title: '# Big bell # short video video',
     author: '786simali singh',
     volume: 65,
   },
@@ -1267,7 +1267,7 @@ const ALL_CLIPS = [
   {
     id: 'IKVnCDbiByE',
     category: 'glocken',
-    title: 'Bells From Croatia nr.1 🇭🇷 by',
+    title: 'Bells From Croatia nr.1 by',
     author: 'Bell Sounds',
     volume: 65,
   },
@@ -1323,7 +1323,7 @@ const ALL_CLIPS = [
   {
     id: 'dStlu1ii82g',
     category: 'glocken',
-    title: '6Uhr Glocken aus Bernstein am drittletzten Tag im Jahr 2026 🙏',
+    title: '6Uhr Glocken aus Bernstein am drittletzten Tag im Jahr 2026',
     author: 'Renate Sauer',
     volume: 65,
   },
@@ -1337,7 +1337,7 @@ const ALL_CLIPS = [
   {
     id: 'OWxNwkHQYhE',
     category: 'glocken',
-    title: 'Tausende Kirchenglocken im Hamburger Hafen – und keine läutet 🔔',
+    title: 'Tausende Kirchenglocken im Hamburger Hafen – und keine läutet',
     author: 'Wusstest du schon? – Deutschland',
     volume: 65,
   },
@@ -1351,28 +1351,28 @@ const ALL_CLIPS = [
   {
     id: 'NrffFms3izk',
     category: 'glocken',
-    title: 'Darum klingen Glocken so lange nach! 😳🔔',
+    title: 'Darum klingen Glocken so lange nach!',
     author: 'Professor Uhu',
     volume: 65,
   },
   {
     id: 'lY4sDkR-3yQ',
     category: 'glocken',
-    title: '🔔 Als Deutschlands Kirchenglocken für immer verstummten! 🇩🇪',
+    title: 'Als Deutschlands Kirchenglocken für immer verstummten!',
     author: 'Deutschland_entdeckt',
     volume: 65,
   },
   {
     id: 'jMw_Oq-QQXg',
     category: 'glocken',
-    title: 'Ringing of the bells in Friedenskirche, it was quite loud 🛎',
+    title: 'Ringing of the bells in Friedenskirche, it was quite loud',
     author: 'Max Skorobogatov',
     volume: 65,
   },
   {
     id: 'MffU-T1YebU',
     category: 'glocken',
-    title: '🔔✨ Deutschlands schönste Kirchen und ihr mächtiges Glockengeläut',
+    title: 'Deutschlands schönste Kirchen und ihr mächtiges Glockengeläut',
     author: 'Udo Heinl',
     volume: 65,
   },
@@ -1430,7 +1430,7 @@ const ALL_CLIPS = [
   {
     id: 'XEowqa7ZBBs',
     category: 'waschanlage',
-    title: 'Moderne Portalwaschanlagen mit schonenden Bürsten!💦',
+    title: 'Moderne Portalwaschanlagen mit schonenden Bürsten!',
     author: 'Treibstoffparadies',
     volume: 80,
   },
@@ -1493,7 +1493,7 @@ const ALL_CLIPS = [
   {
     id: 'rvJ6P4V58qU',
     category: 'waschanlage',
-    title: 'beste Autowäsche🚘',
+    title: 'beste Autowäsche',
     author: 'TOP_AUTOWASCHMEILE',
     volume: 80,
   },
@@ -1654,14 +1654,14 @@ const ALL_CLIPS = [
   {
     id: '4Q1r9lsUsXE',
     category: 'waschanlage',
-    title: '💦 Schnell durch die Portalwaschanlage!',
+    title: 'Schnell durch die Portalwaschanlage!',
     author: 'Treibstoffparadies',
     volume: 80,
   },
   {
     id: 'Ym2nYkrs8NY',
     category: 'waschanlage',
-    title: 'Die SB-Waschanlage ist nicht nur für dein Auto erfrischend!💦',
+    title: 'Die SB-Waschanlage ist nicht nur für dein Auto erfrischend!',
     author: 'Treibstoffparadies',
     volume: 80,
   },
@@ -1689,7 +1689,7 @@ const ALL_CLIPS = [
   {
     id: 'hQscVPU5Zc0',
     category: 'waschanlage',
-    title: 'Nicht die Bürsten machen dein Auto sauber! 🚗🫧',
+    title: 'Nicht die Bürsten machen dein Auto sauber!',
     author: 'Wie funktioniert\'s? | Technik erklärt',
     volume: 80,
   },
@@ -1703,7 +1703,7 @@ const ALL_CLIPS = [
   {
     id: 'OG8oMrqPsps',
     category: 'waschanlage',
-    title: 'Handwash 🙏 carwash',
+    title: 'Handwash carwash',
     author: 'Ultimate Shine',
     volume: 80,
   },
@@ -1717,14 +1717,14 @@ const ALL_CLIPS = [
   {
     id: 'gzIjpT--YAE',
     category: 'waschanlage',
-    title: 'Schnelle Autowäsche im Winter ❄️ Was machst du zuerst: Reiniger oder Schaum?',
+    title: 'Schnelle Autowäsche im Winter Was machst du zuerst: Reiniger oder Schaum?',
     author: 'BERSHINE',
     volume: 80,
   },
   {
     id: 'Yl5i4Q9urZ8',
     category: 'waschanlage',
-    title: 'noch gerade so geschafft.. 🤣 waschanlage',
+    title: 'noch gerade so geschafft.. waschanlage',
     author: 'Steve Nigel',
     volume: 80,
   },
@@ -1752,7 +1752,7 @@ const ALL_CLIPS = [
   {
     id: 'lnz4XPucPAM',
     category: 'waschanlage',
-    title: 'Detailing Brush 🖌️Work: Perfect Precision for Your Car!🔥',
+    title: 'Detailing Brush Work: Perfect Precision for Your Car!',
     author: 'Fusion 68 Autopflege e.k',
     volume: 80,
   },
@@ -1787,7 +1787,7 @@ const ALL_CLIPS = [
   {
     id: 'sRssSVhymjY',
     category: 'waschanlage',
-    title: 'Pink Foam to Glossy Black 🤯',
+    title: 'Pink Foam to Glossy Black',
     author: 'RUST REBORN',
     volume: 80,
   },
@@ -1801,7 +1801,7 @@ const ALL_CLIPS = [
   {
     id: 'vKNiPqHMCao',
     category: 'waschanlage',
-    title: 'Why does this Porsche look SO good covered in blue foam?! 😮‍💨🔥',
+    title: 'Why does this Porsche look SO good covered in blue foam?!',
     author: 'Auto Reflect Detailing',
     volume: 80,
   },
@@ -1815,21 +1815,21 @@ const ALL_CLIPS = [
   {
     id: 'w7Sf7acZMxQ',
     category: 'waschanlage',
-    title: 'Watch This Porsche Disappear Under Yellow Foam 😮‍💨',
+    title: 'Watch This Porsche Disappear Under Yellow Foam',
     author: 'Auto Reflect Detailing',
     volume: 80,
   },
   {
     id: 'zK18rD0IwFc',
     category: 'waschanlage',
-    title: 'Porsche 911 GT3 RS Foam Bath | UCO 140 Max Wash 🫧 #1',
+    title: 'Porsche 911 GT3 RS Foam Bath | UCO 140 Max Wash #1',
     author: 'PettersenAutospa',
     volume: 80,
   },
   {
     id: 'bbkVBbD8Xe0',
     category: 'waschanlage',
-    title: 'Autowäsche mit Roboter-Schaum 🧼😂',
+    title: 'Autowäsche mit Roboter-Schaum',
     author: 'The Greatest',
     volume: 80,
   },
@@ -1843,7 +1843,7 @@ const ALL_CLIPS = [
   {
     id: 'YzO7n-kL9mE',
     category: 'waschanlage',
-    title: 'Oddly Satisfying BMW Deep Clean & Foam Wash ASMR 🚗✨',
+    title: 'Oddly Satisfying BMW Deep Clean & Foam Wash ASMR',
     author: 'Luxury Motors Studio',
     volume: 80,
   },
@@ -1857,14 +1857,14 @@ const ALL_CLIPS = [
   {
     id: 'JOzfPIXvx_Y',
     category: 'waschanlage',
-    title: 'Porsche 911 GT3 RS Foam Bath | UCO 140 Max Wash 🫧 #2',
+    title: 'Porsche 911 GT3 RS Foam Bath | UCO 140 Max Wash #2',
     author: 'PettersenAutospa',
     volume: 80,
   },
   {
     id: 'n12krbU0Si0',
     category: 'waschanlage',
-    title: 'Doorstep Foam Car Wash in Delhi NCR 🚗🫧 MOBIDOI',
+    title: 'Doorstep Foam Car Wash in Delhi NCR MOBIDOI',
     author: 'MOBIDOI-DOORSTEP WASH',
     volume: 80,
   },
@@ -1878,7 +1878,7 @@ const ALL_CLIPS = [
   {
     id: 'snxB2sSilrA',
     category: 'waschanlage',
-    title: 'BMW Foam Wash 🫧',
+    title: 'BMW Foam Wash',
     author: 'Tri-Cities Auto Spa',
     volume: 80,
   },
@@ -1899,14 +1899,14 @@ const ALL_CLIPS = [
   {
     id: 'ugJTSYlLvSQ',
     category: 'waschanlage',
-    title: 'AGARO Car Washer Foam Wash 🚗 | Car Washing At Home With Pressure Washer',
+    title: 'AGARO Car Washer Foam Wash | Car Washing At Home With Pressure Washer',
     author: 'Vlogz by karan',
     volume: 80,
   },
   {
     id: 'mwx1JXYJ5KQ',
     category: 'waschanlage',
-    title: 'Car foam wash 🧼',
+    title: 'Car foam wash',
     author: 'Shiv car Shringar vlogs',
     volume: 80,
   },
@@ -1941,21 +1941,21 @@ const ALL_CLIPS = [
   {
     id: 'LIG1ip45EwQ',
     category: 'waschanlage',
-    title: 'WashTec VW Crafter cleaning day ☀️☀️☀️',
+    title: 'WashTec VW Crafter cleaning day',
     author: 'expo24seven',
     volume: 80,
   },
   {
     id: '3MO_9hmtOK4',
     category: 'waschanlage',
-    title: 'Inside an automatic touchless car wash process! 🚗',
+    title: 'Inside an automatic touchless car wash process!',
     author: 'THcarwash',
     volume: 80,
   },
   {
     id: 'ABeRayDKaAI',
     category: 'waschanlage',
-    title: 'Tommy\'s Express makin\' it look easy 🙌 carwash',
+    title: 'Tommy\'s Express makin\' it look easy carwash',
     author: 'Tommy\'s Express Car Wash',
     volume: 80,
   },
@@ -1969,7 +1969,7 @@ const ALL_CLIPS = [
   {
     id: 'vxB1KdTAAxM',
     category: 'waschanlage',
-    title: 'Going Through A Car Wash With My Windows Down 😭🚗💦',
+    title: 'Going Through A Car Wash With My Windows Down',
     author: 'Allen Ferrell',
     volume: 80,
   },
@@ -2011,14 +2011,14 @@ const ALL_CLIPS = [
   {
     id: 'DzvGUgt2vRM',
     category: 'waschanlage',
-    title: 'Money Talks! 💵 Extreme Mud-Caked Cadillac CT5 Foam Wash',
+    title: 'Money Talks! Extreme Mud-Caked Cadillac CT5 Foam Wash',
     author: 'Bio Bite',
     volume: 80,
   },
   {
     id: 'BYpxrkvXTwU',
     category: 'waschanlage',
-    title: 'I Tested an Unlimited Car Wash😂',
+    title: 'I Tested an Unlimited Car Wash',
     author: 'popthechain',
     volume: 80,
   },
@@ -2032,14 +2032,14 @@ const ALL_CLIPS = [
   {
     id: 'l8gMIzsnrEg',
     category: 'waschanlage',
-    title: 'See the Power of Smart Brush Cleaning! 🔥 Automatic Brush Car Wash Plant | EZ',
+    title: 'See the Power of Smart Brush Cleaning! Automatic Brush Car Wash Plant | EZ',
     author: 'EZYTEK CLEAN PVT. LTD.',
     volume: 80,
   },
   {
     id: 'QzleKqnipIE',
     category: 'waschanlage',
-    title: 'This Machine Makes Car Washing Look Effortless! 🔥 Automatic Brush Wash Plant',
+    title: 'This Machine Makes Car Washing Look Effortless! Automatic Brush Wash Plant',
     author: 'Automatic Car Washing Machine',
     volume: 80,
   },
@@ -2067,14 +2067,14 @@ const ALL_CLIPS = [
   {
     id: 'Q1oyTpQ9bkA',
     category: 'waschanlage',
-    title: 'Which Car Wash Sound Wins? 🫧 Brushes vs. Water Jets',
+    title: 'Which Car Wash Sound Wins? Brushes vs. Water Jets',
     author: 'Brumora Cove',
     volume: 80,
   },
   {
     id: 'zWh9R_etTKU',
     category: 'waschanlage',
-    title: 'From Road Dirt to a Premium Finish! 🔥 Fully Automatic Brush Car Wash Plant |',
+    title: 'From Road Dirt to a Premium Finish! Fully Automatic Brush Car Wash Plant',
     author: 'Automatic Car Washing Machine',
     volume: 80,
   },
@@ -2095,15 +2095,15 @@ const ALL_CLIPS = [
   {
     id: 'jLhAk0J8y5w',
     category: 'waschanlage',
-    title: 'This Rotating Brush Could Start a Mobile Truck Washing Business! 🚛🤯',
+    title: 'This Rotating Brush Could Start a Mobile Truck Washing Business!',
     author: 'Startup Tank',
     volume: 80,
   },
   {
     id: 'gztBs8qeubw',
     category: 'waschanlage',
-    title: 'Automatic Car wash 😱 carwash',
-    author: 'FactStorm💡',
+    title: 'Automatic Car wash carwash',
+    author: 'FactStorm',
     volume: 80,
   },
   {
@@ -2210,7 +2210,7 @@ const ALL_CLIPS = [
   {
     id: 'jKEGD9Po2Ps',
     category: 'waschmaschine',
-    title: 'My new washer - Hotpoint-Ariston AQGD 169 H🤩',
+    title: 'My new washer - Hotpoint-Ariston AQGD 169 H',
     author: 'IrkWash',
     volume: 85,
   },
@@ -2294,7 +2294,7 @@ const ALL_CLIPS = [
   {
     id: 'xoMOKFVH9ps',
     category: 'waschmaschine',
-    title: 'Tub clean spinwash 😍😋 - Beko BPRO500 Autodose BFLB902ADW',
+    title: 'Tub clean spinwash - Beko BPRO500 Autodose BFLB902ADW',
     author: 'Washerlad08',
     volume: 85,
   },
@@ -2448,28 +2448,28 @@ const ALL_CLIPS = [
   {
     id: 'LVYe6sJE_2s',
     category: 'waschanlage',
-    title: 'Watch the Brushes Take Over! 🔥 Fully Automatic Brush Car Wash Plant | EZYTEK…',
+    title: 'Watch the Brushes Take Over! Fully Automatic Brush Car Wash Plant | EZYTEK…',
     author: 'Automatic Car Washing Machine',
     volume: 80,
   },
   {
     id: 'i5A3TOJxunU',
     category: 'waschanlage',
-    title: 'POV: Wenn der Bus in die XXL-Waschanlage fährt 🧼🚌',
+    title: 'POV: Wenn der Bus in die XXL-Waschanlage fährt',
     author: 'Bus Driver in Germany',
     volume: 80,
   },
   {
     id: 'EWf6TZ3d2Ak',
     category: 'waschanlage',
-    title: '🚗 POV: Inside a Drive-Through Car Wash! 🫧🚿',
+    title: 'POV: Inside a Drive-Through Car Wash!',
     author: 'Seanichi',
     volume: 80,
   },
   {
     id: 'ltxfrmNP-io',
     category: 'waschanlage',
-    title: '🧼 First-Person POV Drive Through An Automated Car Wash',
+    title: 'First-Person POV Drive Through An Automated Car Wash',
     author: 'Jeep liberty 4x4',
     volume: 80,
   },
@@ -2497,14 +2497,14 @@ const ALL_CLIPS = [
   {
     id: 'sTVpzUBV4bI',
     category: 'waschanlage',
-    title: '🧼 Neon Lights and a Deep Clean Car Wash',
+    title: 'Neon Lights and a Deep Clean Car Wash',
     author: 'tundra',
     volume: 80,
   },
   {
     id: 'gt7whDGeGWM',
     category: 'waschanlage',
-    title: 'POV: Inside the Tunnel Wash — Foam Hit First 🚗💦',
+    title: 'POV: Inside the Tunnel Wash — Foam Hit First',
     author: 'Hair Style',
     volume: 80,
   },
@@ -2518,7 +2518,7 @@ const ALL_CLIPS = [
   {
     id: 'i9CQFvk9qD8',
     category: 'waschanlage',
-    title: 'Triple Foam Tunnel at Cruzin Car Wash 🫧 Farmingdale NY',
+    title: 'Triple Foam Tunnel at Cruzin Car Wash Farmingdale NY',
     author: 'Cruzin Car wash',
     volume: 80,
   },
@@ -2567,7 +2567,7 @@ const ALL_CLIPS = [
   {
     id: '-2APjk9WzRU',
     category: 'waschanlage',
-    title: '🧼 A Satisfying Drive Through an Automatic Car Wash',
+    title: 'A Satisfying Drive Through an Automatic Car Wash',
     author: 'wonderful things',
     volume: 80,
   },
@@ -2651,7 +2651,7 @@ const ALL_CLIPS = [
   {
     id: 'KqOAPatQI8U',
     category: 'waschanlage',
-    title: 'Rolling out with shine and style😎',
+    title: 'Rolling out with shine and style',
     author: 'Tommy\'s Express Car Wash',
     volume: 80,
   },
@@ -2665,7 +2665,7 @@ const ALL_CLIPS = [
   {
     id: 'Zn3nTN2sKIM',
     category: 'waschanlage',
-    title: 'Trust the process⚡🫧',
+    title: 'Trust the process',
     author: 'Tommy\'s Express Car Wash',
     volume: 80,
   },

@@ -1,6 +1,6 @@
 /**
- * Waschmaschinen-Spiel: Zeichnung (Canvas), Trommel-Physik, Bedienung und Ton.
- * Alles wird im Browser erzeugt, ohne fremde Dateien und ohne Internet.
+ * Waschmaschinen-Spiel: detaillierte Waschküchen-Grafik (Canvas), Trommel-Physik,
+ * reine Vektor-Icons (ohne Emojis) und Browser-Ton.
  * Die Trommel rechnet in Einheiten des Trommelradius (Radius = 1).
  */
 import { LAUNDRY, DETERGENTS, PROGRAMS, FILL_SHARE, createGame, act, tick } from './game-logic.js';
@@ -11,61 +11,252 @@ const GRAVITY = 9;
 const ITEM_RADIUS = 0.2;
 const WALL = 1 - ITEM_RADIUS * 0.85;
 const STICK_OMEGA = 6.5;
+const SVG_NS = 'http://www.w3.org/2000/svg';
 const itemById = Object.fromEntries(LAUNDRY.map((item) => [item.id, item]));
 const detergentById = Object.fromEntries(DETERGENTS.map((d) => [d.id, d]));
-const PROGRAM_EMOJI = { sanft: '🐢', normal: '👕', turbo: '🚀' };
 
 function roundRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
   ctx.closePath();
 }
 
 function circle(ctx, x, y, r, fill) {
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, TAU);
+  ctx.arc(x, y, Math.max(0.1, r), 0, TAU);
   if (fill) {
     ctx.fillStyle = fill;
     ctx.fill();
   }
 }
 
-/** Ein Wäschestück um (0,0), s = Kantenlänge. */
-function drawLaundry(ctx, kind, color, s) {
+function shadeHex(hex, amount) {
+  const clean = String(hex || '#888888').replace('#', '');
+  const n = parseInt(clean, 16);
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  const r = clamp(((n >> 16) & 255) + amount);
+  const g = clamp(((n >> 8) & 255) + amount);
+  const b = clamp((n & 255) + amount);
+  return `rgb(${r},${g},${b})`;
+}
+
+function svgEl(tag, attrs = {}, parent = null) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    node.setAttribute(k, String(v));
+  }
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+/** Reine Vektor-Symbole ohne Emojis oder Unicode-Glyphen. */
+function makeSvgIcon(kind, className = 'game-icon-svg', color = '#ffffff') {
+  const svg = svgEl('svg', { viewBox: '0 0 40 40', class: className, 'aria-hidden': 'true' });
+
+  if (kind === 'next') {
+    svgEl('path', {
+      d: 'M9 20 H29 M22 12 L30 20 L22 28',
+      fill: 'none',
+      stroke: color,
+      'stroke-width': 4.4,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    }, svg);
+  } else if (kind === 'door') {
+    // Frontlader-Tür mit Schließ-Pfeil
+    svgEl('rect', { x: 6, y: 6, width: 28, height: 28, rx: 5, fill: 'rgba(255,255,255,0.2)', stroke: '#ffffff', 'stroke-width': 2.6 }, svg);
+    svgEl('circle', { cx: 20, cy: 20, r: 9.2, fill: 'rgba(186,230,253,0.45)', stroke: '#e2e8f0', 'stroke-width': 2.8 }, svg);
+    svgEl('path', { d: 'M15 20 H24 M21 16 L25 20 L21 24', fill: 'none', stroke: '#ffffff', 'stroke-width': 2.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg);
+  } else if (kind === 'play') {
+    svgEl('path', { d: 'M13 8.5 L31 20 L13 31.5 Z', fill: color, stroke: color, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }, svg);
+  } else if (kind === 'sanft') {
+    // Freundliche Schildkröte (Sanft)
+    svgEl('ellipse', { cx: 19, cy: 22, rx: 10.5, ry: 7.5, fill: '#22c55e', stroke: '#dcfce7', 'stroke-width': 1.8 }, svg);
+    svgEl('path', { d: 'M13 21 Q19 15 25 21 M19 15 V26', fill: 'none', stroke: '#15803d', 'stroke-width': 1.8, 'stroke-linecap': 'round' }, svg);
+    svgEl('circle', { cx: 31, cy: 21, r: 4.2, fill: '#4ade80' }, svg);
+    svgEl('circle', { cx: 32.4, cy: 20, r: 1, fill: '#0f172a' }, svg);
+    svgEl('ellipse', { cx: 13.5, cy: 29.5, rx: 2.8, ry: 2.1, fill: '#4ade80' }, svg);
+    svgEl('ellipse', { cx: 24.5, cy: 29.5, rx: 2.8, ry: 2.1, fill: '#4ade80' }, svg);
+    svgEl('path', { d: 'M8.5 23 L5 24.5', fill: 'none', stroke: '#4ade80', 'stroke-width': 2.6, 'stroke-linecap': 'round' }, svg);
+  } else if (kind === 'normal') {
+    // T-Shirt (Normal)
+    svgEl('path', {
+      d: 'M13.5 8 L6 13.5 L9.5 20.5 L12.5 18.5 V32 H27.5 V18.5 L30.5 20.5 L34 13.5 L26.5 8 L23 11 Q20 12.6 17 11 Z',
+      fill: '#38bdf8',
+      stroke: '#e0f2fe',
+      'stroke-width': 1.8,
+      'stroke-linejoin': 'round',
+    }, svg);
+    svgEl('path', { d: 'M13 24 Q16.5 21.5 20 24 T27 24', fill: 'none', stroke: '#ffffff', 'stroke-width': 2.1, 'stroke-linecap': 'round' }, svg);
+  } else if (kind === 'turbo') {
+    // Rakete (Turbo)
+    svgEl('path', { d: 'M20 5 C26.5 10 27 20 25 27 H15 C13 20 13.5 10 20 5 Z', fill: '#f8fafc', stroke: '#cbd5e1', 'stroke-width': 1.6 }, svg);
+    svgEl('path', { d: 'M20 5 C23.2 8 24.4 11.2 24.8 13.5 H15.2 C15.6 11.2 16.8 8 20 5 Z', fill: '#ef4444' }, svg);
+    svgEl('circle', { cx: 20, cy: 19, r: 3.3, fill: '#38bdf8', stroke: '#0f172a', 'stroke-width': 1.2 }, svg);
+    svgEl('path', { d: 'M15 21 L10 27 L15 27 Z M25 21 L30 27 L25 27 Z', fill: '#f97316' }, svg);
+    svgEl('path', { d: 'M16.8 27 L20 35.5 L23.2 27 Z', fill: '#facc15' }, svg);
+  } else if (kind === 'foam') {
+    // Seifenblasen + Plus
+    svgEl('circle', { cx: 14, cy: 23, r: 8.2, fill: 'rgba(186,230,253,0.45)', stroke: '#e0f2fe', 'stroke-width': 2.1 }, svg);
+    svgEl('path', { d: 'M10.2 19.5 A5.2 5.2 0 0 1 13.5 17.6', fill: 'none', stroke: '#ffffff', 'stroke-width': 2, 'stroke-linecap': 'round' }, svg);
+    svgEl('circle', { cx: 23.5, cy: 13.5, r: 5.5, fill: 'rgba(224,242,254,0.55)', stroke: '#ffffff', 'stroke-width': 1.8 }, svg);
+    svgEl('path', { d: 'M29.5 22 V32 M24.5 27 H34.5', fill: 'none', stroke: '#ffffff', 'stroke-width': 3.4, 'stroke-linecap': 'round' }, svg);
+  } else if (kind === 'drop') {
+    svgEl('path', {
+      d: 'M20 5 C20 5 9.5 18 9.5 25.2 A10.5 10.5 0 0 0 30.5 25.2 C30.5 18 20 5 20 5 Z',
+      fill: '#38bdf8',
+      stroke: '#e0f2fe',
+      'stroke-width': 1.8,
+    }, svg);
+    svgEl('path', { d: 'M14.5 24.5 A6 6 0 0 0 17.5 29.8', fill: 'none', stroke: '#ffffff', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, svg);
+  } else if (kind === 'spin') {
+    svgEl('path', { d: 'M20 6 A14 14 0 1 1 8.2 27.6', fill: 'none', stroke: '#38bdf8', 'stroke-width': 3.4, 'stroke-linecap': 'round' }, svg);
+    svgEl('path', { d: 'M20 12 A8 8 0 1 0 26.8 24.2', fill: 'none', stroke: '#e0f2fe', 'stroke-width': 3, 'stroke-linecap': 'round' }, svg);
+    svgEl('circle', { cx: 20, cy: 20, r: 3.1, fill: '#f8fafc' }, svg);
+  } else if (kind === 'again') {
+    svgEl('path', { d: 'M8.5 19 A12 12 0 1 1 12.2 29', fill: 'none', stroke: '#ffffff', 'stroke-width': 4.2, 'stroke-linecap': 'round' }, svg);
+    svgEl('path', { d: 'M4.5 13 L8.5 20.5 L15.8 16.2', fill: 'none', stroke: '#ffffff', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg);
+  }
+  return svg;
+}
+
+/** Plastische Waschmittelflasche als eigenes SVG. */
+function bottleIcon(color) {
+  const svg = svgEl('svg', { viewBox: '0 0 64 86', class: 'game-bottle-svg', 'aria-hidden': 'true' });
+  // Kappe
+  svgEl('rect', { x: 22, y: 4, width: 20, height: 12, rx: 4, fill: '#f1f5f9', stroke: '#cbd5e1', 'stroke-width': 1.5 }, svg);
+  svgEl('rect', { x: 20, y: 14, width: 24, height: 5, rx: 2, fill: '#cbd5e1' }, svg);
+  // Griffmulde + Flaschenkörper
+  svgEl('path', {
+    d: 'M17 20 H43 C49 20 53 26 53 33 V71 C53 77 48 82 42 82 H18 C12 82 9 77 9 71 V35 C9 25 12 20 17 20 Z',
+    fill: color,
+    stroke: 'rgba(255,255,255,0.65)',
+    'stroke-width': 2,
+  }, svg);
+  // Schatten rechts
+  svgEl('path', {
+    d: 'M41 21 H43 C49 21 52 26 52 33 V71 C52 77 47 81 41 81 H38 C43 79 45 75 45 70 V34 C45 27 43 23 41 21 Z',
+    fill: 'rgba(15,23,42,0.18)',
+  }, svg);
+  // Griff-Ausschnitt
+  svgEl('rect', { x: 40, y: 31, width: 7, height: 22, rx: 3.5, fill: 'rgba(15,23,42,0.42)' }, svg);
+  // Etikett mit Seifenblasen
+  svgEl('rect', { x: 14, y: 40, width: 22, height: 28, rx: 6, fill: 'rgba(255,255,255,0.88)' }, svg);
+  svgEl('circle', { cx: 22, cy: 56, r: 5.5, fill: color, opacity: '0.75' }, svg);
+  svgEl('circle', { cx: 29.5, cy: 49.5, r: 3.8, fill: color, opacity: '0.55' }, svg);
+  svgEl('circle', { cx: 20.5, cy: 54.2, r: 1.5, fill: '#ffffff' }, svg);
+  // Glanzreflex links
+  svgEl('path', { d: 'M15 26 V37', fill: 'none', stroke: 'rgba(255,255,255,0.65)', 'stroke-width': 3.2, 'stroke-linecap': 'round' }, svg);
+  return svg;
+}
+
+/** Detailliertes Wäschestück um (0,0), s = Kantenlänge, wet = 0..1. */
+function drawLaundry(ctx, kind, color, s, wet = 0) {
   const h = s / 2;
-  ctx.fillStyle = color;
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-  ctx.lineWidth = Math.max(1, s * 0.035);
+  const dark = shadeHex(color, wet > 0.2 ? -62 : -36);
+  const light = shadeHex(color, wet > 0.2 ? 6 : 34);
+  const grad = ctx.createLinearGradient(-h, -h, h, h);
+  grad.addColorStop(0, light);
+  grad.addColorStop(0.55, wet > 0.2 ? shadeHex(color, -24) : color);
+  grad.addColorStop(1, dark);
+
+  ctx.save();
   ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(15,23,42,0.34)';
+  ctx.lineWidth = Math.max(1.1, s * 0.032);
+
   const poly = (points) => {
     ctx.beginPath();
     points.forEach(([x, y], i) => (i ? ctx.lineTo(x * h, y * h) : ctx.moveTo(x * h, y * h)));
     ctx.closePath();
+    ctx.fillStyle = grad;
     ctx.fill();
     ctx.stroke();
   };
+
   if (kind === 'shirt') {
-    poly([[-0.4, -0.85], [-1, -0.45], [-0.75, 0.05], [-0.5, -0.1], [-0.5, 0.85], [0.5, 0.85], [0.5, -0.1], [0.75, 0.05], [1, -0.45], [0.4, -0.85], [0.15, -0.65], [-0.15, -0.65]]);
+    poly([[-0.4, -0.84], [-1.02, -0.44], [-0.77, 0.08], [-0.5, -0.09], [-0.5, 0.86], [0.5, 0.86], [0.5, -0.09], [0.77, 0.08], [1.02, -0.44], [0.4, -0.84], [0.16, -0.62], [-0.16, -0.62]]);
+    // Kragen-Ausschnitt
+    ctx.fillStyle = 'rgba(15,23,42,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, -0.72 * h, 0.22 * h, 0.1 * h, 0, 0, TAU);
+    ctx.fill();
+    // Naht- & Faltenlinien
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = Math.max(1, s * 0.024);
+    ctx.beginPath();
+    ctx.moveTo(-0.46 * h, 0.72 * h);
+    ctx.lineTo(0.46 * h, 0.72 * h);
+    ctx.moveTo(-0.24 * h, -0.18 * h);
+    ctx.quadraticCurveTo(-0.18 * h, 0.2 * h, -0.26 * h, 0.48 * h);
+    ctx.moveTo(0.18 * h, -0.08 * h);
+    ctx.quadraticCurveTo(0.24 * h, 0.22 * h, 0.17 * h, 0.52 * h);
+    ctx.stroke();
+    // Bruststreifen
+    ctx.fillStyle = 'rgba(255,255,255,0.26)';
+    ctx.fillRect(-0.49 * h, 0.12 * h, 0.98 * h, 0.12 * h);
   } else if (kind === 'sock') {
-    poly([[-0.45, -0.95], [0.2, -0.95], [0.2, 0.05], [0.75, 0.35], [0.85, 0.7], [0.55, 0.95], [-0.05, 0.75], [-0.45, 0.4]]);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillRect(-0.45 * h, -0.75 * h, 0.65 * h, 0.2 * h);
+    poly([[-0.46, -0.94], [0.2, -0.94], [0.2, 0.02], [0.78, 0.34], [0.88, 0.72], [0.56, 0.96], [-0.08, 0.74], [-0.46, 0.38]]);
+    // Bündchen + Streifen
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillRect(-0.44 * h, -0.9 * h, 0.62 * h, 0.2 * h);
+    ctx.fillStyle = 'rgba(255,255,255,0.48)';
+    ctx.fillRect(-0.44 * h, -0.6 * h, 0.62 * h, 0.09 * h);
+    // Ferse & Spitze
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    circle(ctx, -0.22 * h, 0.32 * h, 0.2 * h);
+    ctx.beginPath();
+    ctx.arc(0.58 * h, 0.62 * h, 0.24 * h, -0.4, 2.2);
+    ctx.fill();
   } else if (kind === 'pants') {
-    poly([[-0.65, -0.9], [0.65, -0.9], [0.8, 0.95], [0.2, 0.95], [0, -0.1], [-0.2, 0.95], [-0.8, 0.95]]);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(-0.65 * h, -0.9 * h, 1.3 * h, 0.2 * h);
+    poly([[-0.64, -0.9], [0.64, -0.9], [0.82, 0.94], [0.22, 0.94], [0, -0.08], [-0.22, 0.94], [-0.82, 0.94]]);
+    // Bund
+    ctx.fillStyle = 'rgba(15,23,42,0.22)';
+    ctx.fillRect(-0.63 * h, -0.89 * h, 1.26 * h, 0.22 * h);
+    // Knopf & Reißverschluss-Naht
+    circle(ctx, 0, -0.78 * h, Math.max(1.2, 0.075 * h), '#f8fafc');
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = Math.max(1, s * 0.022);
+    ctx.beginPath();
+    ctx.moveTo(0, -0.66 * h);
+    ctx.lineTo(0, -0.1 * h);
+    // Taschen
+    ctx.moveTo(-0.56 * h, -0.6 * h);
+    ctx.quadraticCurveTo(-0.3 * h, -0.46 * h, -0.26 * h, -0.64 * h);
+    ctx.moveTo(0.56 * h, -0.6 * h);
+    ctx.quadraticCurveTo(0.3 * h, -0.46 * h, 0.26 * h, -0.64 * h);
+    // Beinnähte
+    ctx.moveTo(-0.44 * h, -0.12 * h);
+    ctx.lineTo(-0.52 * h, 0.78 * h);
+    ctx.moveTo(0.44 * h, -0.12 * h);
+    ctx.lineTo(0.52 * h, 0.78 * h);
+    ctx.stroke();
   } else {
-    roundRect(ctx, -0.8 * h, -0.9 * h, 1.6 * h, 1.8 * h, 0.2 * h);
+    // Handtuch mit Webkante & Falte
+    roundRect(ctx, -0.8 * h, -0.9 * h, 1.6 * h, 1.8 * h, 0.22 * h);
+    ctx.fillStyle = grad;
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    ctx.fillRect(-0.8 * h, 0.35 * h, 1.6 * h, 0.14 * h);
-    ctx.fillRect(-0.8 * h, 0.6 * h, 1.6 * h, 0.1 * h);
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.fillRect(-0.78 * h, 0.34 * h, 1.56 * h, 0.14 * h);
+    ctx.fillRect(-0.78 * h, 0.58 * h, 1.56 * h, 0.09 * h);
+    ctx.fillRect(-0.78 * h, -0.68 * h, 1.56 * h, 0.09 * h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+    ctx.lineWidth = Math.max(1, s * 0.022);
+    ctx.beginPath();
+    ctx.moveTo(-0.32 * h, -0.45 * h);
+    ctx.lineTo(-0.32 * h, 0.2 * h);
+    ctx.moveTo(0.28 * h, -0.45 * h);
+    ctx.lineTo(0.28 * h, 0.2 * h);
+    ctx.stroke();
   }
+  ctx.restore();
 }
 
 function itemCanvas(item, size) {
@@ -79,7 +270,7 @@ function itemCanvas(item, size) {
   const ctx = canvas.getContext('2d');
   ctx.scale(dpr, dpr);
   ctx.translate(size / 2, size / 2);
-  drawLaundry(ctx, item.kind, item.color, size * 0.9);
+  drawLaundry(ctx, item.kind, item.color, size * 0.9, 0);
   return canvas;
 }
 
@@ -93,12 +284,31 @@ function makeButton(className, label, content) {
   return button;
 }
 
-function bottleIcon(color) {
-  const wrap = document.createElement('span');
-  wrap.className = 'game-bottle';
-  wrap.style.setProperty('--bottle', color);
-  wrap.setAttribute('aria-hidden', 'true');
-  return wrap;
+function drawSparkle(ctx, x, y, size) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const r = i % 2 === 0 ? size : size * 0.28;
+    const a = (i / 8) * TAU;
+    const px = x + Math.cos(a) * r;
+    const py = y + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawCloud(ctx, x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  const c = 'rgba(255,255,255,0.92)';
+  circle(ctx, -18, 4, 14, c);
+  circle(ctx, 0, -5, 19, c);
+  circle(ctx, 18, 5, 13, c);
+  ctx.fillStyle = c;
+  ctx.fillRect(-18, 4, 36, 14);
+  ctx.restore();
 }
 
 export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose }) {
@@ -108,6 +318,8 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
   const dock = root.querySelector('#game-dock');
   const closeBtn = root.querySelector('#game-close');
   const muteBtn = root.querySelector('#game-mute');
+  const muteSvgOn = root.querySelector('#game-mute-on');
+  const muteSvgOff = root.querySelector('#game-mute-off');
   const ctx = canvas.getContext('2d');
   const sound = createWashSound();
 
@@ -121,10 +333,16 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
   let drumAngle = 0;
   let omega = 0;
   let doorOpenAmount = 1;
+  let dialAngle = -Math.PI / 2;
   let doneTime = 0;
   let items = [];
   let bubbles = [];
   let drops = [];
+  const glassDrops = Array.from({ length: 18 }, (_, i) => ({
+    angle: (i * 1.97) % TAU,
+    dist: 0.25 + ((i * 0.37) % 0.62),
+    r: 0.02 + ((i * 0.013) % 0.026),
+  }));
 
   function resize() {
     const width = stage.clientWidth;
@@ -134,15 +352,15 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const bodyW = Math.min(width - 28, (height - 16) / 1.18);
+    const bodyW = Math.min(width - 34, (height - 102) / 1.18);
     const bodyH = bodyW * 1.18;
     const x = (width - bodyW) / 2;
-    const y = (height - bodyH) / 2;
-    const panelH = bodyH * 0.17;
+    const y = Math.max(70, (height - bodyH) / 2 + 18);
+    const panelH = bodyH * 0.175;
     const cx = x + bodyW / 2;
-    const cy = y + panelH + (bodyH - panelH) * 0.49;
-    const outer = Math.min(bodyW, bodyH - panelH) * 0.43;
-    layout = { width, height, x, y, bodyW, bodyH, panelH, cx, cy, outer, r: outer * 0.8 };
+    const cy = y + panelH + (bodyH - panelH) * 0.455;
+    const outer = Math.min(bodyW, bodyH - panelH) * 0.415;
+    layout = { width, height, x, y, bodyW, bodyH, panelH, cx, cy, outer, r: outer * 0.77 };
     const size = outer * 2;
     Object.assign(drumBtn.style, {
       left: `${cx - outer}px`,
@@ -202,7 +420,7 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
   }
 
   function makeFoam() {
-    for (let i = 0; i < 14; i += 1) addBubble((Math.random() - 0.5) * 1.2, 0.2 + Math.random() * 0.6, 1.6);
+    for (let i = 0; i < 16; i += 1) addBubble((Math.random() - 0.5) * 1.25, 0.16 + Math.random() * 0.62, 1.55);
     sound.pour();
   }
 
@@ -216,7 +434,7 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
     let ghost = null;
     const move = (event) => {
       const rect = root.getBoundingClientRect();
-      ghost.style.transform = `translate(${event.clientX - rect.left - 32}px, ${event.clientY - rect.top - 32}px)`;
+      ghost.style.transform = `translate(${event.clientX - rect.left - 34}px, ${event.clientY - rect.top - 34}px)`;
     };
     const finish = () => {
       start = null;
@@ -229,7 +447,7 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
       button.setPointerCapture(event.pointerId);
       ghost = document.createElement('div');
       ghost.className = 'game-ghost';
-      ghost.appendChild(itemCanvas(item, 64));
+      ghost.appendChild(itemCanvas(item, 68));
       root.appendChild(ghost);
       button.classList.add('dragging');
       move(event);
@@ -248,31 +466,28 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
       }
       const dx = (point.x - layout.cx) / layout.r;
       const dy = (point.y - layout.cy) / layout.r;
-      if (Math.hypot(dx, dy) <= 1.35) {
+      if (Math.hypot(dx, dy) <= 1.38) {
         const scale = Math.min(1, WALL / (Math.hypot(dx, dy) || 1));
         dispatch({ type: 'add', id: item.id }, { x: dx * scale, y: dy * scale });
       }
     });
     button.addEventListener('pointercancel', finish);
-    // Tastatur / Screenreader: Klick ohne Zeiger
     button.addEventListener('click', (event) => {
       if (event.detail === 0) dispatch({ type: 'add', id: item.id });
     });
   }
 
-  function progressBar(icon) {
+  function progressBar(iconKind) {
     const row = document.createElement('div');
     row.className = 'game-progress-row';
-    const emoji = document.createElement('span');
-    emoji.setAttribute('aria-hidden', 'true');
-    emoji.textContent = icon;
+    row.appendChild(makeSvgIcon(iconKind, 'game-mini-svg'));
     const track = document.createElement('div');
     track.className = 'game-progress';
     const fill = document.createElement('div');
     fill.className = 'game-progress-fill';
     fill.id = 'game-progress-fill';
     track.appendChild(fill);
-    row.append(emoji, track);
+    row.appendChild(track);
     return row;
   }
 
@@ -288,7 +503,7 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
       const grid = document.createElement('div');
       grid.className = 'game-basket';
       for (const item of LAUNDRY) {
-        const button = makeButton('game-btn game-item', item.label, itemCanvas(item, 52));
+        const button = makeButton('game-btn game-item', item.label, itemCanvas(item, 56));
         button.dataset.item = item.id;
         if (state.loaded.includes(item.id)) {
           button.disabled = true;
@@ -298,7 +513,7 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
         }
         grid.appendChild(button);
       }
-      const next = makeButton('game-btn game-next', 'Weiter zum Waschmittel', '➜');
+      const next = makeButton('game-btn game-next', 'Weiter zum Waschmittel', makeSvgIcon('next', 'game-icon-svg-lg'));
       next.id = 'game-next';
       if (!state.loaded.length) next.classList.add('used');
       next.disabled = !state.loaded.length;
@@ -313,35 +528,30 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
         dock.appendChild(button);
       }
     } else if (state.phase === 'close') {
-      const button = makeButton('game-btn game-wide pulse', 'Tür schließen', '🚪 ✓');
+      const button = makeButton('game-btn game-wide pulse', 'Tür schließen', makeSvgIcon('door', 'game-icon-svg-lg'));
       button.id = 'game-door';
       button.addEventListener('click', () => dispatch({ type: 'closeDoor' }));
       dock.appendChild(button);
     } else if (state.phase === 'program') {
       for (const program of Object.values(PROGRAMS)) {
-        const button = makeButton('game-btn game-program', program.label, PROGRAM_EMOJI[program.id]);
+        const button = makeButton('game-btn game-program', program.label, makeSvgIcon(program.id, 'game-icon-svg'));
         button.dataset.program = program.id;
         button.setAttribute('aria-pressed', String(state.program === program.id));
         button.addEventListener('click', () => dispatch({ type: 'program', id: program.id }));
         dock.appendChild(button);
       }
-      const start = makeButton('game-btn game-start pulse', 'Waschen starten', '▶');
+      const start = makeButton('game-btn game-start pulse', 'Waschen starten', makeSvgIcon('play', 'game-icon-svg-lg'));
       start.id = 'game-start';
       start.addEventListener('click', () => dispatch({ type: 'start' }));
       dock.appendChild(start);
     } else if (state.phase === 'wash') {
-      const foam = makeButton('game-btn game-foam', 'Mehr Schaum', '🫧 +');
+      const foam = makeButton('game-btn game-foam', 'Mehr Schaum', makeSvgIcon('foam', 'game-icon-svg-lg'));
       foam.id = 'game-foam';
       foam.addEventListener('click', makeFoam);
-      dock.append(foam, progressBar('💧'));
+      dock.append(foam, progressBar('drop'));
     } else if (state.phase === 'spin') {
       const row = document.createElement('div');
       row.className = 'game-slider-row';
-      const slow = document.createElement('span');
-      slow.textContent = '🐢';
-      slow.setAttribute('aria-hidden', 'true');
-      const fast = slow.cloneNode();
-      fast.textContent = '🚀';
       const slider = document.createElement('input');
       slider.type = 'range';
       slider.id = 'game-slider';
@@ -350,12 +560,12 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
       slider.value = String(Math.round(state.spinControl * 100));
       slider.setAttribute('aria-label', 'Schleudern: langsam bis schnell');
       slider.addEventListener('input', () => dispatch({ type: 'spinControl', value: Number(slider.value) / 100 }));
-      row.append(slow, slider, fast);
-      dock.append(row, progressBar('🌀'));
+      row.append(makeSvgIcon('sanft', 'game-mini-svg'), slider, makeSvgIcon('turbo', 'game-mini-svg'));
+      dock.append(row, progressBar('spin'));
     } else if (state.phase === 'stop') {
-      dock.appendChild(progressBar('🌀'));
+      dock.appendChild(progressBar('spin'));
     } else {
-      const again = makeButton('game-btn game-wide pulse', 'Nochmal waschen', '🔁 🧺');
+      const again = makeButton('game-btn game-wide pulse', 'Nochmal waschen', makeSvgIcon('again', 'game-icon-svg-lg'));
       again.id = 'game-again';
       again.addEventListener('click', () => dispatch({ type: 'reset' }));
       dock.appendChild(again);
@@ -367,7 +577,6 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
   function drumSpeed() {
     const program = PROGRAMS[state.program];
     if (state.phase === 'wash' && state.washProgress > FILL_SHARE * 0.6) {
-      // Hin, kurz stehen, zurück – wie eine echte Maschine
       const beat = (clock % 8) / 8;
       if (beat < 0.42) return program.tumble;
       if (beat < 0.5) return 0;
@@ -382,12 +591,13 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
   function movePhysics(dt) {
     omega += (drumSpeed() - omega) * Math.min(1, dt * 3.5);
     drumAngle = (drumAngle + omega * dt) % TAU;
+    const targetDial = { sanft: -1.05, normal: 0, turbo: 1.05 }[state.program] - Math.PI / 2;
+    dialAngle += (targetDial - dialAngle) * Math.min(1, dt * 9);
     const waterY = 1 - state.water * 2;
     const stuck = Math.abs(omega) > STICK_OMEGA;
 
     for (const item of items) {
       if (stuck) {
-        // Fliehkraft: Wäsche klebt an der Trommelwand und dreht mit
         item.stick = Math.atan2(item.y, item.x) + omega * dt;
         const radius = Math.hypot(item.x, item.y);
         const next = radius + (WALL - radius) * Math.min(1, dt * 6);
@@ -420,7 +630,6 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
         if (radial > 0) radial *= -0.18;
         const wallSpeed = omega * WALL;
         along += (wallSpeed - along) * Math.min(1, dt * 6);
-        // Drei Mitnehmer heben die Wäsche an und lassen sie oben fallen
         const angle = Math.atan2(item.y, item.x);
         for (let k = 0; k < 3; k += 1) {
           const paddle = drumAngle + (k * TAU) / 3;
@@ -441,7 +650,6 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const distance = Math.hypot(dx, dy) || 0.001;
-        // Beim Schleudern verteilt sich die Wäsche nach und nach rundherum
         const min = stuck ? 0.8 : ITEM_RADIUS * 1.6;
         if (distance < min) {
           const push = ((min - distance) / 2) * (stuck ? 0.05 : 0.6);
@@ -457,27 +665,26 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
   }
 
   function addBubble(x, y, boost = 1) {
-    if (bubbles.length > 90) return;
-    bubbles.push({ x, y, r: (0.02 + Math.random() * 0.055) * boost, v: 0.15 + Math.random() * 0.4, life: 1 + Math.random() * 1.5 });
+    if (bubbles.length > 105) return;
+    bubbles.push({ x, y, r: (0.02 + Math.random() * 0.058) * boost, v: 0.14 + Math.random() * 0.38, life: 1 + Math.random() * 1.6 });
   }
 
   function movePieces(dt, waterY) {
-    if (state.foam > 0.05 && state.water > 0.02 && Math.random() < state.foam * (0.25 + Math.abs(omega) * 0.12)) {
-      addBubble((Math.random() - 0.5) * 1.5, Math.min(0.85, waterY + Math.random() * 0.3));
+    if (state.foam > 0.05 && state.water > 0.02 && Math.random() < state.foam * (0.3 + Math.abs(omega) * 0.14)) {
+      addBubble((Math.random() - 0.5) * 1.5, Math.min(0.85, waterY + Math.random() * 0.32));
     }
     for (const bubble of bubbles) {
       bubble.y -= bubble.v * dt;
-      bubble.x += Math.sin(clock * 3 + bubble.r * 90) * dt * 0.08;
+      bubble.x += Math.sin(clock * 3.1 + bubble.r * 90) * dt * 0.09;
       bubble.life -= dt;
     }
     bubbles = bubbles.filter((b) => b.life > 0 && Math.hypot(b.x, b.y) < 0.98);
 
-    // Beim Schleudern fliegt Wasser nach außen
     if (state.phase === 'spin' && state.water > 0.01 && items.length) {
-      for (let i = 0; i < 2; i += 1) {
+      for (let i = 0; i < 3; i += 1) {
         const from = items[Math.floor(Math.random() * items.length)];
         const angle = Math.atan2(from.y, from.x);
-        drops.push({ x: from.x, y: from.y, vx: Math.cos(angle) * 1.6, vy: Math.sin(angle) * 1.6, life: 0.35 });
+        drops.push({ x: from.x, y: from.y, vx: Math.cos(angle) * 1.8, vy: Math.sin(angle) * 1.8, life: 0.36 });
       }
     }
     for (const drop of drops) {
@@ -490,9 +697,83 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
 
   /* ---------- Zeichnen ---------- */
 
+  function drawRoom() {
+    const { width, height, x, y, bodyW, bodyH } = layout;
+    const floorY = y + bodyH - 8;
+
+    // Wand-Verlauf (freundliche helle Waschküche)
+    const wall = ctx.createLinearGradient(0, 0, width, floorY);
+    wall.addColorStop(0, '#eef6ff');
+    wall.addColorStop(0.55, '#dbeafe');
+    wall.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = wall;
+    ctx.fillRect(0, 0, width, floorY);
+
+    // Fliesenraster
+    const tile = 44;
+    ctx.strokeStyle = 'rgba(255,255,255,0.58)';
+    ctx.lineWidth = 1.5;
+    for (let tx = 0; tx < width; tx += tile) {
+      ctx.beginPath();
+      ctx.moveTo(tx, 0);
+      ctx.lineTo(tx, floorY);
+      ctx.stroke();
+    }
+    for (let ty = floorY; ty > 0; ty -= tile) {
+      ctx.beginPath();
+      ctx.moveTo(0, ty);
+      ctx.lineTo(width, ty);
+      ctx.stroke();
+    }
+
+    // Dezentes Licht von links oben
+    const sunWash = ctx.createRadialGradient(width * 0.14, 0, 10, width * 0.14, 0, width * 0.95);
+    sunWash.addColorStop(0, 'rgba(255,255,255,0.52)');
+    sunWash.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sunWash;
+    ctx.fillRect(0, 0, width, floorY);
+
+    // Fußleiste
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, floorY - 12, width, 12);
+    ctx.fillStyle = 'rgba(15,23,42,0.12)';
+    ctx.fillRect(0, floorY - 12, width, 2);
+
+    // Warmer Holzboden
+    const floor = ctx.createLinearGradient(0, floorY, 0, height);
+    floor.addColorStop(0, '#d6b892');
+    floor.addColorStop(1, '#b0895e');
+    ctx.fillStyle = floor;
+    ctx.fillRect(0, floorY, width, height - floorY);
+    ctx.strokeStyle = 'rgba(92,64,36,0.16)';
+    ctx.lineWidth = 1.5;
+    for (let px = -20; px < width + 60; px += 62) {
+      ctx.beginPath();
+      ctx.moveTo(px, floorY);
+      ctx.lineTo(px + (px - width / 2) * 0.35, height);
+      ctx.stroke();
+    }
+
+    // Realistischer Kontaktschatten unter der Maschine
+    const shadow = ctx.createRadialGradient(
+      x + bodyW / 2,
+      y + bodyH + 4,
+      bodyW * 0.12,
+      x + bodyW / 2,
+      y + bodyH + 4,
+      bodyW * 0.62
+    );
+    shadow.addColorStop(0, 'rgba(15,23,42,0.34)');
+    shadow.addColorStop(0.65, 'rgba(15,23,42,0.14)');
+    shadow.addColorStop(1, 'rgba(15,23,42,0)');
+    ctx.fillStyle = shadow;
+    ctx.beginPath();
+    ctx.ellipse(x + bodyW / 2, y + bodyH + 4, bodyW * 0.56, 18, 0, 0, TAU);
+    ctx.fill();
+  }
+
   function displayNumber() {
     if (state.phase === 'spin' || state.phase === 'stop') return Math.round(state.rpm / 10) * 10;
-    // Beim Waschen zählt die Anzeige die Sekunden herunter
     if (state.phase === 'wash') return Math.ceil((1 - state.washProgress) * PROGRAMS[state.program].washSeconds);
     if (state.phase === 'program') return PROGRAMS[state.program].maxRpm;
     return 0;
@@ -500,134 +781,289 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
 
   function drawBody() {
     const { x, y, bodyW, bodyH, panelH } = layout;
-    ctx.fillStyle = '#475569';
-    roundRect(ctx, x + bodyW * 0.08, y + bodyH - 6, bodyW * 0.14, 12, 5);
-    ctx.fill();
-    roundRect(ctx, x + bodyW * 0.78, y + bodyH - 6, bodyW * 0.14, 12, 5);
-    ctx.fill();
 
-    const shell = ctx.createLinearGradient(x, y, x + bodyW, y + bodyH);
+    // Gummifüße
+    for (const fx of [x + bodyW * 0.08, x + bodyW * 0.78]) {
+      ctx.fillStyle = '#334155';
+      roundRect(ctx, fx, y + bodyH - 8, bodyW * 0.14, 15, 5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(fx + 3, y + bodyH - 2, bodyW * 0.14 - 6, 2);
+    }
+
+    // Hauptgehäuse mit weichem Schatten
+    ctx.save();
+    ctx.shadowColor = 'rgba(15,23,42,0.22)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 8;
+    const shell = ctx.createLinearGradient(x, y, x + bodyW, y + bodyH * 0.9);
     shell.addColorStop(0, '#ffffff');
+    shell.addColorStop(0.55, '#f1f5f9');
     shell.addColorStop(1, '#cbd5e1');
     ctx.fillStyle = shell;
-    roundRect(ctx, x, y, bodyW, bodyH, bodyW * 0.07);
+    roundRect(ctx, x, y, bodyW, bodyH, bodyW * 0.065);
+    ctx.fill();
+    ctx.restore();
+
+    // Kanten-Highlight links/oben + feiner Rand
+    ctx.strokeStyle = 'rgba(100,116,139,0.42)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, x, y, bodyW, bodyH, bodyW * 0.065);
+    ctx.stroke();
+
+    // Abgesetzte Deckplatte
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    roundRect(ctx, x + 2, y + 2, bodyW - 4, bodyH * 0.032, bodyW * 0.04);
     ctx.fill();
 
-    ctx.strokeStyle = '#94a3b8';
+    // Bedienblende oben leicht abgesetzt
+    ctx.save();
+    roundRect(ctx, x + 1, y + 1, bodyW - 2, bodyH, bodyW * 0.065);
+    ctx.clip();
+    const fascia = ctx.createLinearGradient(x, y, x, y + panelH);
+    fascia.addColorStop(0, '#f8fafc');
+    fascia.addColorStop(1, '#e2e8f0');
+    ctx.fillStyle = fascia;
+    ctx.fillRect(x, y, bodyW, panelH);
+
+    // Sockelleiste + Flusensieb-Klappe rechts unten
+    const kickY = y + bodyH - bodyH * 0.1;
+    ctx.fillStyle = '#dbe4ee';
+    ctx.fillRect(x, kickY, bodyW, bodyH * 0.1);
+    ctx.strokeStyle = 'rgba(100,116,139,0.38)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, kickY);
+    ctx.lineTo(x + bodyW, kickY);
+    ctx.stroke();
+    roundRect(ctx, x + bodyW * 0.72, kickY + bodyH * 0.022, bodyW * 0.19, bodyH * 0.056, 6);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Trennlinie unter Bedienblende
+    ctx.strokeStyle = 'rgba(100,116,139,0.45)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(x, y + panelH);
-    ctx.lineTo(x + bodyW, y + panelH);
+    ctx.moveTo(x + 2, y + panelH);
+    ctx.lineTo(x + bodyW - 2, y + panelH);
     ctx.stroke();
 
-    // Waschmittelfach in der Farbe des gewählten Mittels
-    ctx.fillStyle = '#e2e8f0';
-    roundRect(ctx, x + bodyW * 0.06, y + panelH * 0.24, bodyW * 0.27, panelH * 0.52, 8);
+    // Waschmittelschublade mit Griffmulde & Flüssigkeits-Sichtfenster
+    const dx = x + bodyW * 0.055;
+    const dy = y + panelH * 0.2;
+    const dw = bodyW * 0.275;
+    const dh = panelH * 0.58;
+    const drawerGrad = ctx.createLinearGradient(dx, dy, dx, dy + dh);
+    drawerGrad.addColorStop(0, '#ffffff');
+    drawerGrad.addColorStop(1, '#d8e2ee');
+    ctx.fillStyle = drawerGrad;
+    roundRect(ctx, dx, dy, dw, dh, 9);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(100,116,139,0.5)';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
-    ctx.fillStyle = detergentById[state.detergent]?.color || '#94a3b8';
-    roundRect(ctx, x + bodyW * 0.11, y + panelH * 0.56, bodyW * 0.17, panelH * 0.09, 3);
+    // Griffmulde oben
+    ctx.fillStyle = 'rgba(15,23,42,0.12)';
+    roundRect(ctx, dx + dw * 0.16, dy + dh * 0.14, dw * 0.68, dh * 0.14, 3);
+    ctx.fill();
+    // Farbfenster
+    const detColor = detergentById[state.detergent]?.color;
+    ctx.fillStyle = detColor || '#94a3b8';
+    roundRect(ctx, dx + dw * 0.16, dy + dh * 0.48, dw * 0.68, dh * 0.28, 4);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    roundRect(ctx, dx + dw * 0.2, dy + dh * 0.51, dw * 0.6, dh * 0.08, 2);
     ctx.fill();
 
-    // Drehknopf
-    const kx = x + bodyW * 0.45;
-    const ky = y + panelH * 0.5;
-    const kr = panelH * 0.3;
-    circle(ctx, kx, ky, kr, '#94a3b8');
-    circle(ctx, kx, ky, kr * 0.78, '#f8fafc');
-    const turn = { sanft: -1, normal: 0, turbo: 1 }[state.program] - Math.PI / 2;
+    // Metallischer Programmwahl-Drehknopf mit 3 LEDs (sauber innerhalb der Blende)
+    const kx = x + bodyW * 0.448;
+    const ky = y + panelH * 0.57;
+    const kr = panelH * 0.245;
+    const ledMeta = [
+      { id: 'sanft', a: -1.05 - Math.PI / 2, c: '#38bdf8' },
+      { id: 'normal', a: -Math.PI / 2, c: '#22c55e' },
+      { id: 'turbo', a: 1.05 - Math.PI / 2, c: '#fb923c' },
+    ];
+    for (const led of ledMeta) {
+      const lx = kx + Math.cos(led.a) * (kr + 6.5);
+      const ly = ky + Math.sin(led.a) * (kr + 6.5);
+      circle(ctx, lx, ly, state.program === led.id ? 3.5 : 2.6, state.program === led.id ? led.c : '#94a3b8');
+    }
+    const dialRim = ctx.createLinearGradient(kx - kr, ky - kr, kx + kr, ky + kr);
+    dialRim.addColorStop(0, '#f8fafc');
+    dialRim.addColorStop(0.5, '#64748b');
+    dialRim.addColorStop(1, '#e2e8f0');
+    circle(ctx, kx, ky, kr, dialRim);
+    circle(ctx, kx, ky, kr * 0.8, '#f8fafc');
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(kx, ky);
-    ctx.lineTo(kx + Math.cos(turn) * kr * 0.72, ky + Math.sin(turn) * kr * 0.72);
+    ctx.lineTo(kx + Math.cos(dialAngle) * kr * 0.72, ky + Math.sin(dialAngle) * kr * 0.72);
     ctx.stroke();
 
-    // Leuchtanzeige mit Drehzahl
+    // Verglastes LED-Display
     const lx = x + bodyW * 0.57;
-    const ly = y + panelH * 0.18;
-    const lw = bodyW * 0.37;
-    const lh = panelH * 0.64;
-    ctx.fillStyle = '#0b1220';
-    roundRect(ctx, lx, ly, lw, lh, 8);
+    const ly = y + panelH * 0.17;
+    const lw = bodyW * 0.375;
+    const lh = panelH * 0.66;
+    const dispGrad = ctx.createLinearGradient(lx, ly, lx, ly + lh);
+    dispGrad.addColorStop(0, '#0f172a');
+    dispGrad.addColorStop(1, '#020617');
+    ctx.fillStyle = dispGrad;
+    roundRect(ctx, lx, ly, lw, lh, 10);
     ctx.fill();
-    ctx.fillStyle = '#4ade80';
-    ctx.font = `bold ${Math.round(lh * 0.66)}px ui-monospace, monospace`;
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Leuchtzahl + Status-LED + Fortschrittslinie im Display
+    const running = ['wash', 'spin', 'stop'].includes(state.phase);
+    ctx.fillStyle = state.phase === 'done' ? '#4ade80' : '#38bdf8';
+    ctx.font = `700 ${Math.round(lh * 0.58)}px ui-monospace, SFMono-Regular, monospace`;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(displayNumber()), lx + lw * 0.8, ly + lh * 0.54);
-    const running = ['wash', 'spin', 'stop'].includes(state.phase);
-    circle(ctx, lx + lw * 0.9, ly + lh * 0.5, lh * 0.11, running && clock % 1 < 0.5 ? '#f87171' : state.phase === 'done' ? '#4ade80' : '#334155');
+    ctx.fillText(String(displayNumber()), lx + lw * 0.8, ly + lh * 0.48);
+
+    const ledColor = running && clock % 1 < 0.5 ? '#fb7185' : state.phase === 'done' ? '#4ade80' : '#334155';
+    circle(ctx, lx + lw * 0.9, ly + lh * 0.46, lh * 0.1, ledColor);
+
+    const progPct = state.phase === 'wash' ? state.washProgress : state.phase === 'spin' ? state.spinProgress : state.phase === 'done' ? 1 : 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    roundRect(ctx, lx + lw * 0.08, ly + lh * 0.78, lw * 0.84, 4, 2);
+    ctx.fill();
+    if (progPct > 0) {
+      ctx.fillStyle = state.phase === 'done' ? '#4ade80' : '#38bdf8';
+      roundRect(ctx, lx + lw * 0.08, ly + lh * 0.78, lw * 0.84 * progPct, 4, 2);
+      ctx.fill();
+    }
+
+    // Schräger Glasglanz
+    ctx.save();
+    roundRect(ctx, lx, ly, lw, lh, 10);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.lineTo(lx + lw * 0.55, ly);
+    ctx.lineTo(lx + lw * 0.3, ly + lh);
+    ctx.lineTo(lx, ly + lh);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawDrum() {
     const { cx, cy, outer, r } = layout;
-    const ring = ctx.createLinearGradient(cx - outer, cy - outer, cx + outer, cy + outer);
-    ring.addColorStop(0, '#f8fafc');
-    ring.addColorStop(0.5, '#64748b');
-    ring.addColorStop(1, '#e2e8f0');
-    circle(ctx, cx, cy, outer, ring);
-    circle(ctx, cx, cy, r * 1.08, '#1e293b');
+
+    // Tiefe Einlassmulde & gerippte Gummi-Türmanschette
+    circle(ctx, cx, cy, outer * 1.04, 'rgba(15,23,42,0.14)');
+    const gasket = ctx.createRadialGradient(cx, cy, r * 0.95, cx, cy, outer * 1.01);
+    gasket.addColorStop(0, '#0f172a');
+    gasket.addColorStop(0.55, '#334155');
+    gasket.addColorStop(0.8, '#1e293b');
+    gasket.addColorStop(1, '#475569');
+    circle(ctx, cx, cy, outer * 1.01, gasket);
 
     ctx.save();
     circle(ctx, cx, cy, r);
     ctx.clip();
-    const inner = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
-    inner.addColorStop(0, '#475569');
-    inner.addColorStop(0.75, '#64748b');
-    inner.addColorStop(1, '#334155');
+
+    // Gebürstete Edelstahl-Innenwand
+    const inner = ctx.createRadialGradient(cx - r * 0.16, cy - r * 0.18, r * 0.06, cx, cy, r);
+    inner.addColorStop(0, '#94a3b8');
+    inner.addColorStop(0.32, '#64748b');
+    inner.addColorStop(0.75, '#475569');
+    inner.addColorStop(1, '#1e293b');
     ctx.fillStyle = inner;
     ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
     ctx.translate(cx, cy);
     const blur = Math.min(1, Math.max(0, (Math.abs(omega) - 5) / 8));
-    // Lochmuster der Trommel
-    ctx.fillStyle = `rgba(15,23,42,${0.6 * (1 - blur * 0.6)})`;
+
+    // Zentrale Rückwand-Nabe
+    const hub = ctx.createRadialGradient(-r * 0.06, -r * 0.06, r * 0.02, 0, 0, r * 0.2);
+    hub.addColorStop(0, '#cbd5e1');
+    hub.addColorStop(1, '#475569');
+    circle(ctx, 0, 0, r * 0.16, hub);
+
+    // Geprägte Trommel-Löcher mit Metall-Rand
     for (let ringIndex = 1; ringIndex <= 4; ringIndex += 1) {
-      const count = ringIndex * 9;
+      const count = ringIndex * 10;
       for (let i = 0; i < count; i += 1) {
         const a = drumAngle + (i / count) * TAU;
-        circle(ctx, Math.cos(a) * r * ringIndex * 0.215, Math.sin(a) * r * ringIndex * 0.215, r * 0.022);
+        const hx = Math.cos(a) * r * ringIndex * 0.215;
+        const hy = Math.sin(a) * r * ringIndex * 0.215;
+        ctx.fillStyle = `rgba(15,23,42,${0.68 * (1 - blur * 0.55)})`;
+        circle(ctx, hx, hy, r * 0.023);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255,255,255,${0.22 * (1 - blur * 0.6)})`;
+        circle(ctx, hx - 1, hy - 1, r * 0.012);
         ctx.fill();
       }
     }
-    // Mitnehmer
+
+    // Drei plastische 3D-Mitnehmer
     for (let k = 0; k < 3; k += 1) {
       ctx.save();
       ctx.rotate(drumAngle + (k * TAU) / 3);
-      ctx.fillStyle = '#cbd5e1';
-      roundRect(ctx, r * 0.82, -r * 0.075, r * 0.22, r * 0.15, r * 0.07);
+      const padGrad = ctx.createLinearGradient(r * 0.78, -r * 0.09, r * 0.78, r * 0.09);
+      padGrad.addColorStop(0, '#f8fafc');
+      padGrad.addColorStop(0.55, '#cbd5e1');
+      padGrad.addColorStop(1, '#64748b');
+      ctx.fillStyle = padGrad;
+      roundRect(ctx, r * 0.78, -r * 0.085, r * 0.26, r * 0.17, r * 0.075);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(15,23,42,0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
       ctx.restore();
     }
 
+    // Wäschestücke (mit leichter Nass-Abdunkelung unterhalb des Wasserspiegels)
+    const waterY = 1 - state.water * 2;
     for (const item of items) {
       if (state.phase === 'done') break;
+      const wet = state.water > 0.05 && item.y > waterY - 0.1 ? 0.6 : 0;
       ctx.save();
       ctx.translate(item.x * r, item.y * r);
       ctx.rotate(item.rot);
-      drawLaundry(ctx, item.kind, item.color, r * ITEM_RADIUS * 2.4);
+      drawLaundry(ctx, item.kind, item.color, r * ITEM_RADIUS * 2.48, wet);
       ctx.restore();
     }
 
     drawWater(r);
 
-    ctx.fillStyle = 'rgba(224,242,254,0.95)';
+    // Fliegende Wassertropfen beim Schleudern
+    ctx.fillStyle = 'rgba(224,242,254,0.92)';
     for (const drop of drops) {
-      circle(ctx, drop.x * r, drop.y * r, r * 0.018);
+      circle(ctx, drop.x * r, drop.y * r, r * 0.02);
       ctx.fill();
     }
 
+    // Bewegungs-Schlieren bei hoher Drehzahl
     if (blur > 0) {
-      ctx.lineWidth = r * 0.03;
-      for (let i = 0; i < 7; i += 1) {
-        ctx.strokeStyle = `rgba(255,255,255,${0.22 * blur})`;
+      ctx.lineWidth = r * 0.026;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 8; i += 1) {
+        ctx.strokeStyle = `rgba(255,255,255,${0.25 * blur})`;
         ctx.beginPath();
-        const a = drumAngle * 2 + i * 1.7;
-        ctx.arc(0, 0, r * (0.3 + i * 0.095), a, a + 1.2 * blur);
+        const a = drumAngle * 2 + i * 1.45;
+        ctx.arc(0, 0, r * (0.28 + i * 0.088), a, a + 1.35 * blur);
         ctx.stroke();
       }
     }
+
+    // Innerer Tiefen-Schatten am Trommelrand
+    const rimShadow = ctx.createRadialGradient(0, 0, r * 0.82, 0, 0, r);
+    rimShadow.addColorStop(0, 'rgba(15,23,42,0)');
+    rimShadow.addColorStop(1, 'rgba(15,23,42,0.45)');
+    ctx.fillStyle = rimShadow;
+    ctx.fillRect(-r, -r, r * 2, r * 2);
+
     ctx.restore();
   }
 
@@ -635,35 +1071,59 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
     const foamColor = detergentById[state.detergent]?.foam || '#f1f5f9';
     if (state.water > 0.005) {
       const level = (1 - state.water * 2) * r;
-      const slosh = Math.min(0.09, Math.abs(omega) * 0.022) * r;
+      const slosh = Math.min(0.095, Math.abs(omega) * 0.023) * r;
       const tilt = Math.max(-0.16, Math.min(0.16, omega * 0.05)) * r;
-      ctx.fillStyle = 'rgba(56,189,248,0.48)';
+
+      // Hintere tiefere Wasserwelle
+      ctx.fillStyle = 'rgba(14,165,233,0.44)';
       ctx.beginPath();
       ctx.moveTo(-r, r);
-      for (let i = 0; i <= 20; i += 1) {
-        const x = -r + (i / 10) * r;
-        ctx.lineTo(x, level + Math.sin(i * 0.9 + clock * 5) * (r * 0.018 + slosh * 0.5) + (x / r) * tilt);
+      for (let i = 0; i <= 22; i += 1) {
+        const x = -r + (i / 11) * r;
+        ctx.lineTo(x, level + Math.sin(i * 0.82 - clock * 4.4) * (r * 0.022 + slosh * 0.45) + (x / r) * tilt);
       }
       ctx.lineTo(r, r);
       ctx.closePath();
       ctx.fill();
 
-      // Schaumkrone
+      // Vordere hellere Wasserwelle
+      const wGrad = ctx.createLinearGradient(0, level, 0, r);
+      wGrad.addColorStop(0, 'rgba(125,211,252,0.58)');
+      wGrad.addColorStop(1, 'rgba(2,132,199,0.56)');
+      ctx.fillStyle = wGrad;
+      ctx.beginPath();
+      ctx.moveTo(-r, r);
+      for (let i = 0; i <= 22; i += 1) {
+        const x = -r + (i / 11) * r;
+        ctx.lineTo(x, level + Math.sin(i * 0.95 + clock * 5.2) * (r * 0.02 + slosh * 0.55) + (x / r) * tilt);
+      }
+      ctx.lineTo(r, r);
+      ctx.closePath();
+      ctx.fill();
+
+      // Plastische Schaumkrone
       if (state.foam > 0.05) {
-        ctx.fillStyle = foamColor;
-        ctx.globalAlpha = 0.9;
-        for (let i = 0; i <= 26; i += 1) {
-          const x = -r + (i / 13) * r;
-          const size = r * state.foam * (0.05 + 0.06 * Math.abs(Math.sin(i * 2.3 + clock * 1.4)));
-          circle(ctx, x, level + (x / r) * tilt + Math.sin(i + clock * 4) * slosh * 0.4, size);
-          ctx.fill();
+        ctx.globalAlpha = 0.95;
+        for (let i = 0; i <= 28; i += 1) {
+          const x = -r + (i / 14) * r;
+          const size = r * state.foam * (0.048 + 0.062 * Math.abs(Math.sin(i * 2.1 + clock * 1.5)));
+          const py = level + (x / r) * tilt + Math.sin(i + clock * 4.2) * slosh * 0.38;
+          circle(ctx, x, py, size, foamColor);
+          circle(ctx, x - size * 0.24, py - size * 0.28, size * 0.34, 'rgba(255,255,255,0.72)');
         }
         ctx.globalAlpha = 1;
       }
     }
+
+    // Glänzende Seifenblasen
     for (const bubble of bubbles) {
-      circle(ctx, bubble.x * r, bubble.y * r, bubble.r * r, foamColor);
-      circle(ctx, (bubble.x - bubble.r * 0.3) * r, (bubble.y - bubble.r * 0.3) * r, bubble.r * r * 0.28, '#ffffff');
+      const br = bubble.r * r;
+      circle(ctx, bubble.x * r, bubble.y * r, br, foamColor);
+      ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+      ctx.lineWidth = 1.2;
+      circle(ctx, bubble.x * r, bubble.y * r, br);
+      ctx.stroke();
+      circle(ctx, (bubble.x - bubble.r * 0.32) * r, (bubble.y - bubble.r * 0.32) * r, br * 0.3, '#ffffff');
     }
   }
 
@@ -672,44 +1132,97 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
     const amount = doorOpenAmount;
     const scale = 1 - amount * 0.8;
     const center = cx - outer + outer * scale - amount * outer * 0.2;
+
+    // Sanfter Schatten der offenen Tür auf der Front
+    if (amount > 0.08) {
+      ctx.fillStyle = `rgba(15,23,42,${0.12 * amount})`;
+      ctx.beginPath();
+      ctx.ellipse(center + outer * scale * 0.2, cy + 6, outer * scale * 0.9, outer * 0.94, 0, 0, TAU);
+      ctx.fill();
+    }
+
     ctx.save();
     ctx.translate(center, cy);
     ctx.scale(scale, 1);
+
+    // Chrom-Rahmen mit mehrstufigem Glanz
     const chrome = ctx.createLinearGradient(-outer, -outer, outer, outer);
     chrome.addColorStop(0, '#ffffff');
-    chrome.addColorStop(0.45, '#94a3b8');
-    chrome.addColorStop(0.7, '#e2e8f0');
-    chrome.addColorStop(1, '#64748b');
-    ctx.lineWidth = outer - r * 0.98;
+    chrome.addColorStop(0.28, '#cbd5e1');
+    chrome.addColorStop(0.5, '#64748b');
+    chrome.addColorStop(0.75, '#f1f5f9');
+    chrome.addColorStop(1, '#475569');
+    const ringW = outer - r * 0.98;
+    ctx.lineWidth = ringW;
     ctx.strokeStyle = chrome;
     ctx.beginPath();
     ctx.arc(0, 0, (outer + r * 0.98) / 2, 0, TAU);
     ctx.stroke();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(30,41,59,0.55)';
+
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(30,41,59,0.52)';
     for (const edge of [outer - 1.5, r * 0.98]) {
       ctx.beginPath();
       ctx.arc(0, 0, edge, 0, TAU);
       ctx.stroke();
     }
-    circle(ctx, 0, 0, r * 0.98, amount > 0.02 ? 'rgba(186,230,253,0.45)' : 'rgba(186,230,253,0.07)');
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-    ctx.lineWidth = r * 0.07;
+
+    // Gewölbtes Türglas
+    const glass = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.08, 0, 0, r * 0.98);
+    if (amount > 0.04) {
+      glass.addColorStop(0, 'rgba(224,242,254,0.55)');
+      glass.addColorStop(1, 'rgba(186,230,253,0.28)');
+    } else {
+      glass.addColorStop(0, 'rgba(224,242,254,0.16)');
+      glass.addColorStop(1, 'rgba(15,23,42,0.08)');
+    }
+    circle(ctx, 0, 0, r * 0.98, glass);
+
+    // Kondensationstropfen innen am Glas beim Waschen/Schleudern
+    if ((state.phase === 'wash' || state.phase === 'spin') && amount < 0.08) {
+      for (const gd of glassDrops) {
+        const gx = Math.cos(gd.angle) * gd.dist * r;
+        const gy = Math.sin(gd.angle) * gd.dist * r;
+        circle(ctx, gx, gy, gd.r * r, 'rgba(255,255,255,0.24)');
+        circle(ctx, gx - 1, gy - 1, gd.r * r * 0.35, 'rgba(255,255,255,0.55)');
+      }
+    }
+
+    // Lichtreflex-Bögen auf dem Glas
+    ctx.strokeStyle = 'rgba(255,255,255,0.58)';
+    ctx.lineWidth = r * 0.068;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.78, Math.PI * 1.08, Math.PI * 1.38);
+    ctx.arc(0, 0, r * 0.78, Math.PI * 1.07, Math.PI * 1.38);
     ctx.stroke();
-    ctx.fillStyle = '#64748b';
-    roundRect(ctx, outer * 0.88, -outer * 0.13, outer * 0.09, outer * 0.26, 4);
+    ctx.lineWidth = r * 0.028;
+    ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.84, Math.PI * 0.14, Math.PI * 0.32);
+    ctx.stroke();
+
+    // Scharnier links & ergonomischer Türgriff rechts
+    ctx.fillStyle = '#475569';
+    roundRect(ctx, -outer * 0.98, -outer * 0.11, outer * 0.09, outer * 0.22, 3);
     ctx.fill();
+    const handle = ctx.createLinearGradient(outer * 0.86, -outer * 0.14, outer * 0.98, outer * 0.14);
+    handle.addColorStop(0, '#f8fafc');
+    handle.addColorStop(1, '#475569');
+    ctx.fillStyle = handle;
+    roundRect(ctx, outer * 0.86, -outer * 0.14, outer * 0.11, outer * 0.28, 5);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15,23,42,0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     ctx.restore();
 
+    // Dezenter gelber Hinweisring beim Einräumen und Türschließen
     if (state.phase === 'load' || state.phase === 'close') {
       const pulse = (Math.sin(clock * 4) + 1) / 2;
-      ctx.strokeStyle = `rgba(250,204,21,${0.45 + pulse * 0.5})`;
-      ctx.lineWidth = 4 + pulse * 3;
+      ctx.strokeStyle = `rgba(250,204,21,${0.48 + pulse * 0.48})`;
+      ctx.lineWidth = 4 + pulse * 2.5;
       ctx.beginPath();
-      ctx.arc(cx, cy, outer + 6, 0, TAU);
+      ctx.arc(cx, cy, outer + 7, 0, TAU);
       ctx.stroke();
     }
   }
@@ -720,52 +1233,84 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
     const appear = Math.min(1, (doneTime - 0.5) / 0.8);
     ctx.save();
     ctx.globalAlpha = appear;
-    ctx.translate(0, (1 - appear) * 30);
-    roundRect(ctx, x, y, bodyW, bodyH, bodyW * 0.07);
+    ctx.translate(0, (1 - appear) * 26);
+    roundRect(ctx, x, y, bodyW, bodyH, bodyW * 0.065);
     ctx.clip();
 
+    // Sommerhimmel
     const sky = ctx.createLinearGradient(0, y, 0, y + bodyH);
-    sky.addColorStop(0, '#38bdf8');
-    sky.addColorStop(1, '#e0f2fe');
+    sky.addColorStop(0, '#0ea5e9');
+    sky.addColorStop(0.55, '#7dd3fc');
+    sky.addColorStop(1, '#f0f9ff');
     ctx.fillStyle = sky;
     ctx.fillRect(x, y, bodyW, bodyH);
 
+    // Ziehende Wolken
+    drawCloud(ctx, x + ((doneTime * 12 + bodyW * 0.2) % (bodyW + 90)) - 45, y + bodyH * 0.14, 0.72);
+    drawCloud(ctx, x + ((doneTime * 8 + bodyW * 0.68) % (bodyW + 100)) - 50, y + bodyH * 0.24, 0.52);
+
+    // Sonne mit Halo & weichen Strahlen
     const sunX = x + bodyW * 0.84;
-    const sunY = y + bodyH * 0.11;
+    const sunY = y + bodyH * 0.12;
+    const halo = ctx.createRadialGradient(sunX, sunY, bodyW * 0.04, sunX, sunY, bodyW * 0.18);
+    halo.addColorStop(0, 'rgba(253,224,71,0.75)');
+    halo.addColorStop(1, 'rgba(253,224,71,0)');
+    circle(ctx, sunX, sunY, bodyW * 0.18, halo);
     ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3.5;
     ctx.lineCap = 'round';
     for (let i = 0; i < 10; i += 1) {
-      const a = (i / 10) * TAU + doneTime * 0.4;
+      const a = (i / 10) * TAU + doneTime * 0.35;
       ctx.beginPath();
       ctx.moveTo(sunX + Math.cos(a) * bodyW * 0.09, sunY + Math.sin(a) * bodyW * 0.09);
       ctx.lineTo(sunX + Math.cos(a) * bodyW * 0.125, sunY + Math.sin(a) * bodyW * 0.125);
       ctx.stroke();
     }
-    circle(ctx, sunX, sunY, bodyW * 0.07, '#facc15');
+    circle(ctx, sunX, sunY, bodyW * 0.068, '#facc15');
 
+    // Geschichtete grüne Hügel + kleine Blumen
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.moveTo(x, y + bodyH);
+    ctx.lineTo(x, y + bodyH * 0.85);
+    ctx.quadraticCurveTo(x + bodyW * 0.35, y + bodyH * 0.77, x + bodyW, y + bodyH * 0.87);
+    ctx.lineTo(x + bodyW, y + bodyH);
+    ctx.fill();
     ctx.fillStyle = '#4ade80';
     ctx.beginPath();
     ctx.moveTo(x, y + bodyH);
-    ctx.lineTo(x, y + bodyH * 0.88);
-    ctx.quadraticCurveTo(x + bodyW * 0.5, y + bodyH * 0.8, x + bodyW, y + bodyH * 0.89);
+    ctx.lineTo(x, y + bodyH * 0.9);
+    ctx.quadraticCurveTo(x + bodyW * 0.6, y + bodyH * 0.83, x + bodyW, y + bodyH * 0.92);
     ctx.lineTo(x + bodyW, y + bodyH);
     ctx.fill();
+    for (let i = 0; i < 6; i += 1) {
+      const fx = x + bodyW * (0.12 + i * 0.15);
+      const fy = y + bodyH * (0.9 + (i % 2) * 0.04);
+      circle(ctx, fx, fy, 3.8, i % 2 === 0 ? '#ffffff' : '#fef08a');
+      circle(ctx, fx, fy, 1.5, '#f59e0b');
+    }
 
-    const left = x + bodyW * 0.05;
-    const right = x + bodyW * 0.95;
-    ctx.fillStyle = '#a16207';
-    ctx.fillRect(left - 5, y + bodyH * 0.22, 8, bodyH * 0.66);
-    ctx.fillRect(right - 3, y + bodyH * 0.22, 8, bodyH * 0.66);
+    // Holzpfosten mit Maserung
+    const left = x + bodyW * 0.06;
+    const right = x + bodyW * 0.94;
+    for (const px of [left - 5, right - 4]) {
+      const wood = ctx.createLinearGradient(px, 0, px + 9, 0);
+      wood.addColorStop(0, '#c2884b');
+      wood.addColorStop(0.55, '#a16207');
+      wood.addColorStop(1, '#713f12');
+      ctx.fillStyle = wood;
+      roundRect(ctx, px, y + bodyH * 0.21, 9, bodyH * 0.69, 3);
+      ctx.fill();
+    }
 
-    // Zwei Leinen, damit die Stücke groß bleiben
+    // Zwei Leinen mit schwingender Wäsche & Holzwäscheklammern
     const rows = [state.loaded.slice(0, 3), state.loaded.slice(3)].filter((row) => row.length);
     const size = Math.min(bodyW * 0.25, bodyH * 0.23);
     rows.forEach((row, rowIndex) => {
       const top = y + bodyH * (0.25 + rowIndex * 0.33);
-      const sag = 14;
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 3;
+      const sag = 15;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
       ctx.moveTo(left, top);
       ctx.quadraticCurveTo((left + right) / 2, top + sag * 2, right, top);
@@ -777,23 +1322,33 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
         const py = top + 4 * t * (1 - t) * sag;
         ctx.save();
         ctx.translate(px, py);
-        ctx.rotate(Math.sin(doneTime * 2.4 + i + rowIndex * 2) * 0.12);
+        ctx.rotate(Math.sin(doneTime * 2.2 + i + rowIndex * 2) * 0.1);
         ctx.translate(0, size * 0.52);
-        drawLaundry(ctx, item.kind, item.color, size);
+        drawLaundry(ctx, item.kind, item.color, size, 0);
         ctx.restore();
-        ctx.fillStyle = '#f97316';
-        roundRect(ctx, px - 5, py - 10, 10, 22, 3);
+        // Holzwäscheklammer
+        ctx.fillStyle = '#f59e0b';
+        roundRect(ctx, px - 5, py - 10, 10, 21, 3);
         ctx.fill();
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(px - 4, py - 1, 8, 2.5);
       });
     });
 
-    ctx.font = `${Math.round(bodyW * 0.09)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (let i = 0; i < 7; i += 1) {
-      const phase = (doneTime * 0.8 + i * 0.37) % 1;
+    // Gezeichnete 4-eckige Glitzersterne (kein Emoji!)
+    for (let i = 0; i < 8; i += 1) {
+      const phase = (doneTime * 0.85 + i * 0.33) % 1;
       ctx.globalAlpha = appear * Math.sin(phase * Math.PI);
-      ctx.fillText('✨', x + bodyW * ((i * 0.151 + 0.08) % 1), y + bodyH * (0.2 + ((i * 0.29) % 0.65)));
+      ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#fef08a';
+      drawSparkle(
+        ctx,
+        x + bodyW * ((i * 0.149 + 0.08) % 0.92),
+        y + bodyH * (0.2 + ((i * 0.27) % 0.62)),
+        bodyW * (0.025 + (i % 3) * 0.01)
+      );
     }
     ctx.restore();
   }
@@ -801,6 +1356,7 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
   function draw() {
     if (!layout) return;
     ctx.clearRect(0, 0, layout.width, layout.height);
+    drawRoom();
     const force = state.phase === 'spin' || state.phase === 'stop' ? state.rpm / 1600 : 0;
     ctx.save();
     ctx.translate(Math.sin(clock * 71) * force * 3.5, Math.cos(clock * 57) * force * 2);
@@ -843,7 +1399,8 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
 
   function updateMuteButton() {
     const muted = isMuted();
-    muteBtn.textContent = muted ? '🔇' : '🔊';
+    muteSvgOn.classList.toggle('hidden', muted);
+    muteSvgOff.classList.toggle('hidden', !muted);
     muteBtn.setAttribute('aria-label', muted ? 'Ton einschalten' : 'Ton ausschalten');
     sound.setMuted(muted);
   }
@@ -893,7 +1450,6 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
       nudge();
     }
   });
-  // Android-Zurück-Geste schließt das Spiel statt die App
   window.addEventListener('popstate', () => closeGame({ fromHistory: true }));
   document.addEventListener('visibilitychange', () => {
     if (!open) return;

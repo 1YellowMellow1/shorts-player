@@ -4,11 +4,11 @@ Schlanke, algorithmusfreie Hochkant-Kurzvideo-Web-App (PWA) mit kuratierten YouT
 Es werden **keine Videodateien** lokal gespeichert oder hochgeladen — alle Clips laufen live über die offizielle YouTube IFrame Player API (`youtube-nocookie.com`).
 
 ## Funktionen
-- Kuratierte Themen-Filter: Alle, 🧺 Maschinen, 🔔 Glocken, 🚗 Autos (300 geprüfte 9:16-Shorts, frisch gemischt beim Öffnen)
+- Kuratierte Themen-Filter: Alle, Maschinen, Glocken, Autos (300 geprüfte 9:16-Shorts, frisch gemischt beim Öffnen)
 - Flüssiges Hochkant-Wischkarussell (Live-Mitziehen am Finger), Mausrad & Pfeiltasten
 - Transparentes Schutz-Overlay gegen versehentliches Wegklicken ins offene YouTube
 - Anti-Vorschlag-Auto-Loop: springt kurz vor Clip-Ende automatisch zurück
-- Waschmaschinen-Spiel (🎮 oben): Wäsche einräumen, Waschmittel wählen, Tür zu, drei Programme, selbst geregeltes Schleudern, Wäscheleine. Ohne Punkte und Zeitdruck, alle Grafiken und Töne entstehen im Browser, ohne Internet spielbar
+- Waschmaschinen-Spiel (Spiel-Symbol oben): Wäsche einräumen, Waschmittel wählen, Tür zu, drei Programme, selbst geregeltes Schleudern, Wäscheleine. Ohne Punkte und Zeitdruck, alle Grafiken und Töne entstehen im Browser, ohne Internet spielbar
 - Optionale Runden-Pause (Standard: 12 Clips) mit geschütztem Elternbereich (Schloss 2,5 s gedrückt halten + Rechenaufgabe)
 - Im Elternbereich: neue YouTube-/Shorts-Links per oEmbed hinzufügen, Lautstärke pro Clip, Ausblenden/Löschen, JSON-Backup
 

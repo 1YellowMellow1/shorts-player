@@ -60,7 +60,7 @@ export function shuffleArray(items, rng = Math.random) {
 
 /**
  * Filtert ausgeblendete Clips heraus.
- * Bei category === 'mix' werden die Kategorien abwechselnd sortiert (🧺 → 🔔 → 🚗 → ...),
+ * Bei category === 'mix' werden die Kategorien abwechselnd sortiert (Waschmaschine → Glocken → Waschanlage → ...),
  * damit nicht viele gleiche Themen hintereinander laufen.
  * Mit options.shuffle === true werden sowohl die Clips als auch im Mix-Modus die
  * Start-Kategorie frisch durchgemischt.
