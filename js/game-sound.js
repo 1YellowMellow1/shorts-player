@@ -3,6 +3,7 @@
  * Lautstärke ist begrenzt (Master 0,9 plus Kompressor als Begrenzer).
  */
 const MASTER = 0.9;
+const CHIME_NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
 
 export function createWashSound() {
   let ctx = null;
@@ -108,16 +109,37 @@ export function createWashSound() {
       if (master) master.gain.value = muted ? 0 : MASTER;
     },
     plop: () => tone(420, 0.16, { to: 150, volume: 0.22 }),
+    pop: () => tone(520, 0.07, { to: 1150, volume: 0.16 }),
     blip: () => tone(700, 0.08, { type: 'triangle', volume: 0.12 }),
     beep: (frequency) => tone(frequency, 0.22, { type: 'triangle', volume: 0.16 }),
     pour: () => burst(1600, 0.7, 0.14, 'bandpass'),
+    spray: () => burst(1900, 0.35, 0.14, 'bandpass'),
+    drawerClick() {
+      burst(420, 0.09, 0.24);
+      tone(1400, 0.03, { type: 'square', volume: 0.05, delay: 0.04 });
+    },
+    chime(index = 0) {
+      const note = CHIME_NOTES[Math.abs(Math.floor(index)) % CHIME_NOTES.length];
+      tone(note, 0.38, { type: 'sine', volume: 0.15 });
+      tone(note * 2, 0.24, { type: 'triangle', volume: 0.05 });
+    },
     door() {
       burst(260, 0.16, 0.5);
       tone(1800, 0.04, { type: 'square', volume: 0.05, delay: 0.14 });
     },
-    done() {
-      [0, 0.45, 0.9].forEach((delay) => tone(988, 0.3, { type: 'triangle', volume: 0.18, delay }));
-      tone(1319, 0.5, { type: 'triangle', volume: 0.16, delay: 1.35 });
+    done(theme = 'classic') {
+      if (theme === 'steel') {
+        [659.25, 783.99, 987.77, 1318.51].forEach((freq, i) => {
+          tone(freq, 0.32, { type: 'sine', volume: 0.17, delay: i * 0.26 });
+        });
+      } else if (theme === 'mint') {
+        [523.25, 659.25, 783.99, 659.25, 1046.5].forEach((freq, i) => {
+          tone(freq, i === 4 ? 0.55 : 0.2, { type: 'triangle', volume: 0.16, delay: i * 0.2 });
+        });
+      } else {
+        [0, 0.45, 0.9].forEach((delay) => tone(988, 0.3, { type: 'triangle', volume: 0.18, delay }));
+        tone(1319, 0.5, { type: 'triangle', volume: 0.16, delay: 1.35 });
+      }
     },
     thud(strength, wet) {
       if (!ctx || ctx.currentTime - lastThud < 0.09) return;
@@ -127,18 +149,38 @@ export function createWashSound() {
     update(state, omega) {
       if (!ctx) return;
       const { water, drain, air, motor } = loops;
+      const absOmega = Math.abs(omega);
       const washing = state.phase === 'wash';
+      const rinsing = state.phase === 'rinse';
       const spinning = state.phase === 'spin' || state.phase === 'stop';
       const filling = washing && state.washProgress < 0.22;
-      set(water.gain.gain, filling ? 0.16 : washing ? Math.min(0.09, Math.abs(omega) * 0.03) : 0);
-      set(water.filter.frequency, filling ? 1500 : 700 + Math.sin(ctx.currentTime * 6) * 300);
-      set(drain.gain.gain, spinning && state.water > 0.02 ? 0.22 : 0);
+      const rinseDraining = rinsing && state.rinseProgress < 0.30 && state.water > 0.05;
+      const rinseFilling = rinsing && state.rinseProgress >= 0.30 && state.rinseProgress < 0.62;
+      const manualSpin = state.doorOpen && absOmega > 0.35;
+
+      const waterGain = filling || rinseFilling
+        ? 0.16
+        : washing || (rinsing && !rinseDraining)
+          ? Math.min(0.09, absOmega * 0.03)
+          : 0;
+      set(water.gain.gain, waterGain);
+      set(water.filter.frequency, filling || rinseFilling ? 1550 : 720 + Math.sin(ctx.currentTime * 6) * 280);
+
+      set(drain.gain.gain, (spinning && state.water > 0.02) || rinseDraining ? 0.22 : 0);
       set(drain.filter.frequency, 380 + Math.sin(ctx.currentTime * 17) * 140, 0.02);
+
       const speed = spinning ? state.rpm / 1600 : 0;
-      set(air.gain.gain, speed * speed * 0.3);
-      set(air.filter.frequency, 500 + speed * 2200);
-      set(motor.gain.gain, spinning ? (state.rpm > 0 ? 0.025 + speed * 0.075 : 0) : washing && Math.abs(omega) > 0.4 ? 0.035 : 0);
-      set(motor.osc.frequency, spinning ? 55 + speed * 260 : 52 + Math.abs(omega) * 4);
+      const airGain = manualSpin ? Math.min(0.11, absOmega * 0.015) : speed * speed * 0.3;
+      set(air.gain.gain, airGain);
+      set(air.filter.frequency, manualSpin ? 260 + absOmega * 45 : 500 + speed * 2200);
+
+      const motorGain = spinning
+        ? (state.rpm > 0 ? 0.025 + speed * 0.075 : 0)
+        : (washing || rinsing) && absOmega > 0.4
+          ? 0.035
+          : 0;
+      set(motor.gain.gain, motorGain);
+      set(motor.osc.frequency, spinning ? 55 + speed * 260 : 52 + absOmega * 4);
       set(motor.filter.frequency, 300 + speed * 900);
     },
   };

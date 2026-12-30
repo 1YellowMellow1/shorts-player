@@ -8,7 +8,7 @@ Es werden **keine Videodateien** lokal gespeichert oder hochgeladen — alle Cli
 - Flüssiges Hochkant-Wischkarussell (Live-Mitziehen am Finger), Mausrad & Pfeiltasten
 - Transparentes Schutz-Overlay gegen versehentliches Wegklicken ins offene YouTube
 - Anti-Vorschlag-Auto-Loop: springt kurz vor Clip-Ende automatisch zurück
-- Waschmaschinen-Spiel (Spiel-Symbol oben): Wäsche einräumen, Waschmittel wählen, Tür zu, drei Programme, selbst geregeltes Schleudern, Wäscheleine. Ohne Punkte und Zeitdruck, alle Grafiken und Töne entstehen im Browser, ohne Internet spielbar
+- Waschmaschinen-Spiel (Spiel-Symbol oben): 12 Wäschestücke mit Flecken (6 pro Runde), Waschmittel-Flaschen und Pod mit ausfahrbarer Schublade, drei Programme, Temperaturwahl (20/40/60 Grad mit Dampf), Spülgang, Schleuderregler, Trommellicht, drei Maschinen-Looks und interaktive Wäscheleine. Ohne Punkte und Zeitdruck, alle Grafiken und Töne entstehen im Browser, ohne Internet spielbar
 - Geschützter Elternbereich (Menü-Symbol 2,5 s gedrückt halten + Rechenaufgabe)
 - Im Elternbereich: neue YouTube-/Shorts-Links per oEmbed hinzufügen, Lautstärke pro Clip, Ausblenden/Löschen, JSON-Backup
 
