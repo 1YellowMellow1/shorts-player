@@ -386,50 +386,16 @@
   }
 }
 
-/* Sechs Symbole oben passen auch auf mittelgroße (412 px) und schmale Handys (360 px) */
-@media (max-width: 459px) {
-  .top-bar {
-    padding-left: 10px;
-    padding-right: 8px;
-    gap: 6px;
-  }
-
+/* Fünf Symbole oben passen auch auf schmale Handys */
+@media (max-width: 403px) {
   .category-bar {
-    gap: 7px;
+    gap: 6px;
   }
 
   .cat-btn {
     width: 50px;
     height: 50px;
-    border-radius: 15px;
-  }
-
-  .cat-svg {
-    width: 30px;
-    height: 30px;
-  }
-}
-
-@media (max-width: 399px) {
-  .top-bar {
-    padding-left: 8px;
-    padding-right: 6px;
-    gap: 4px;
-  }
-
-  .category-bar {
-    gap: 5px;
-  }
-
-  .cat-btn {
-    width: 45px;
-    height: 45px;
-    border-radius: 14px;
-  }
-
-  .cat-svg {
-    width: 28px;
-    height: 28px;
+    border-radius: 16px;
   }
 }
 

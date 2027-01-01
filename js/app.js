@@ -3,10 +3,12 @@ import {
   clampVolume,
   extractYouTubeId,
   filterClipsByCategory,
+  resolveOverlayResume,
   sanitizeCustomClips,
   stripEmojis,
 } from './logic.js';
 import { createWashGame } from './game.js';
+import { createBellGame } from './bell.js';
 import { createKaboomeowGame } from './kaboomeow.js';
 
 const STORAGE_KEY = 'shorts_player_state_v1';
@@ -310,48 +312,15 @@ function renderCategoryBar() {
     btn.addEventListener('click', () => selectCategory(cat.id));
     el.categoryBar.appendChild(btn);
   }
-  const gameBtn = document.createElement('button');
-  gameBtn.type = 'button';
-  gameBtn.className = 'cat-btn';
-  gameBtn.id = 'btn-game';
-  gameBtn.setAttribute('aria-label', 'Waschmaschinen-Spiel');
-  gameBtn.title = 'Waschmaschinen-Spiel';
-  gameBtn.appendChild(buildGameIcon());
-  gameBtn.addEventListener('click', () => washGame.open());
-  el.categoryBar.appendChild(gameBtn);
-
-  const kaboomeowBtn = document.createElement('button');
-  kaboomeowBtn.type = 'button';
-  kaboomeowBtn.className = 'cat-btn';
-  kaboomeowBtn.id = 'btn-kaboomeow';
-  kaboomeowBtn.setAttribute('aria-label', 'Kaboomeow spielen');
-  kaboomeowBtn.title = 'Kaboomeow';
-  kaboomeowBtn.appendChild(buildKaboomeowIcon());
-  kaboomeowBtn.addEventListener('click', () => kaboomeowGame.open());
-  el.categoryBar.appendChild(kaboomeowBtn);
-}
-
-function buildKaboomeowIcon() {
-  const svg = svgEl('svg', { viewBox: '0 0 36 36', class: 'cat-svg', 'aria-hidden': 'true' });
-  svgEl('circle', { cx: 18, cy: 18, r: 15.5, fill: '#ffd166', stroke: '#2b211b', 'stroke-width': 2.6 }, svg);
-  svgEl('path', {
-    d: 'M9 17 L10.2 7.5 L16.2 13 H19.8 L25.8 7.5 L27 17 A9 8.4 0 0 1 9 17 Z',
-    fill: '#8d99a6',
-    stroke: '#2b211b',
-    'stroke-width': 2,
-    'stroke-linejoin': 'round',
-  }, svg);
-  svgEl('circle', { cx: 14, cy: 19.6, r: 1.7, fill: '#2b211b' }, svg);
-  svgEl('circle', { cx: 22, cy: 19.6, r: 1.7, fill: '#2b211b' }, svg);
-  svgEl('path', {
-    d: 'M16.2 23 L18 24.8 L19.8 23',
-    fill: 'none',
-    stroke: '#2b211b',
-    'stroke-width': 1.8,
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-  }, svg);
-  return svg;
+  const gamesHubBtn = document.createElement('button');
+  gamesHubBtn.type = 'button';
+  gamesHubBtn.className = 'cat-btn';
+  gamesHubBtn.id = 'btn-games-hub';
+  gamesHubBtn.setAttribute('aria-label', 'Spiele');
+  gamesHubBtn.title = 'Spiele';
+  gamesHubBtn.appendChild(buildGameIcon());
+  gamesHubBtn.addEventListener('click', () => openGamesHub());
+  el.categoryBar.appendChild(gamesHubBtn);
 }
 
 function buildGameIcon() {
@@ -1156,46 +1125,144 @@ async function handleAddClip(event) {
   refreshExportText();
 }
 
-/* Waschmaschinen-Spiel: Video anhalten und danach weiterlaufen lassen */
+/* Spiele-Auswahl & Spiele: Video anhalten und nach dem Schließen weiterlaufen lassen */
 let resumeAfterGame = false;
+let gamesHubOpen = false;
+let ignoringHubBackPop = false;
+let switchingBetweenOverlays = false;
+const gamesHubOverlay = document.getElementById('games-hub-overlay');
+
+function maybeResumeVideoAfterOverlay() {
+  if (switchingBetweenOverlays || isAnyGameOpen()) return;
+  if (!el.emptyOverlay.classList.contains('hidden')) return;
+  if (!resumeAfterGame || !playerReady || !player) return;
+  try {
+    player.playVideo();
+  } catch {
+    playClip(getCurrentClip());
+  }
+}
+
+function isAnyOtherGameOpen(except = null) {
+  return (
+    (except !== 'hub' && gamesHubOpen) ||
+    (except !== 'wash' && washGame.isOpen()) ||
+    (except !== 'bell' && bellGame.isOpen()) ||
+    (except !== 'kaboomeow' && kaboomeowGame.isOpen())
+  );
+}
+
+function captureResumeBeforeOverlay(opening = null) {
+  resumeAfterGame = resolveOverlayResume(resumeAfterGame, {
+    anyOtherOpen: isAnyOtherGameOpen(opening),
+    started,
+    isPausedByUser,
+  });
+  pausePlayerSafely();
+}
+
+function openGamesHub() {
+  if (gamesHubOpen) return;
+  captureResumeBeforeOverlay('hub');
+  gamesHubOpen = true;
+  gamesHubOverlay.classList.remove('hidden');
+  if (!ignoringHubBackPop && !history.state?.gamesHub) {
+    history.pushState({ gamesHub: true }, '');
+  }
+}
+
+function closeGamesHub({ fromHistory = false, keepPaused = false, replaceHistoryKey = null } = {}) {
+  if (!gamesHubOpen) return;
+  gamesHubOpen = false;
+  gamesHubOverlay.classList.add('hidden');
+  if (replaceHistoryKey && history.state?.gamesHub) {
+    history.replaceState({ [replaceHistoryKey]: true }, '');
+  } else if (!fromHistory && history.state?.gamesHub) {
+    ignoringHubBackPop = true;
+    history.back();
+  }
+  if (!keepPaused) {
+    maybeResumeVideoAfterOverlay();
+  }
+}
+
+function closeOtherGames(except) {
+  switchingBetweenOverlays = true;
+  const keyMap = { wash: 'washGame', bell: 'bellGame', kaboomeow: 'kaboomeowGame' };
+  if (gamesHubOpen) closeGamesHub({ keepPaused: true, replaceHistoryKey: keyMap[except] || null });
+  if (except !== 'wash' && washGame.isOpen()) washGame.close();
+  if (except !== 'bell' && bellGame.isOpen()) bellGame.close();
+  if (except !== 'kaboomeow' && kaboomeowGame.isOpen()) kaboomeowGame.close();
+  switchingBetweenOverlays = false;
+}
+
 const washGame = createWashGame({
   root: document.getElementById('game-overlay'),
   isMuted: () => isMuted,
   onToggleMute: () => toggleMute(),
   onOpen: () => {
-    if (kaboomeowGame.isOpen()) kaboomeowGame.close();
-    resumeAfterGame = started && !isPausedByUser;
-    pausePlayerSafely();
+    captureResumeBeforeOverlay('wash');
+    closeOtherGames('wash');
   },
-  onClose: () => {
-    if (!resumeAfterGame || !playerReady || !player) return;
-    try {
-      player.playVideo();
-    } catch {
-      playClip(getCurrentClip());
-    }
+  onClose: () => maybeResumeVideoAfterOverlay(),
+});
+const bellGame = createBellGame({
+  root: document.getElementById('bell-overlay'),
+  isMuted: () => isMuted,
+  onToggleMute: () => toggleMute(),
+  onOpen: () => {
+    captureResumeBeforeOverlay('bell');
+    closeOtherGames('bell');
   },
+  onClose: () => maybeResumeVideoAfterOverlay(),
 });
 const kaboomeowGame = createKaboomeowGame({
   root: document.getElementById('kaboomeow-overlay'),
   onOpen: () => {
-    if (washGame.isOpen()) washGame.close();
-    resumeAfterGame = started && !isPausedByUser;
-    pausePlayerSafely();
+    captureResumeBeforeOverlay('kaboomeow');
+    closeOtherGames('kaboomeow');
   },
-  onClose: () => {
-    if (!resumeAfterGame || !playerReady || !player) return;
-    try {
-      player.playVideo();
-    } catch {
-      playClip(getCurrentClip());
-    }
-  },
+  onClose: () => maybeResumeVideoAfterOverlay(),
 });
+
 function isAnyGameOpen() {
-  return washGame.isOpen() || kaboomeowGame.isOpen();
+  return gamesHubOpen || washGame.isOpen() || bellGame.isOpen() || kaboomeowGame.isOpen();
 }
+
+window.addEventListener('popstate', () => {
+  if (ignoringHubBackPop) {
+    ignoringHubBackPop = false;
+    if (gamesHubOpen && !history.state?.gamesHub) {
+      history.pushState({ gamesHub: true }, '');
+    }
+    return;
+  }
+  if (gamesHubOpen && !history.state?.gamesHub) {
+    closeGamesHub({ fromHistory: true });
+  }
+});
+
+document.getElementById('hub-close').addEventListener('click', () => closeGamesHub());
+document.getElementById('hub-open-wash').addEventListener('click', () => {
+  switchingBetweenOverlays = true;
+  closeGamesHub({ keepPaused: true, replaceHistoryKey: 'washGame' });
+  switchingBetweenOverlays = false;
+  washGame.open();
+});
+document.getElementById('hub-open-bell').addEventListener('click', () => {
+  switchingBetweenOverlays = true;
+  closeGamesHub({ keepPaused: true, replaceHistoryKey: 'bellGame' });
+  switchingBetweenOverlays = false;
+  bellGame.open();
+});
+document.getElementById('hub-open-kaboomeow').addEventListener('click', () => {
+  switchingBetweenOverlays = true;
+  closeGamesHub({ keepPaused: true, replaceHistoryKey: 'kaboomeowGame' });
+  switchingBetweenOverlays = false;
+  kaboomeowGame.open();
+});
 document.getElementById('btn-empty-game').addEventListener('click', () => washGame.open());
+document.getElementById('btn-empty-bell').addEventListener('click', () => bellGame.open());
 document.getElementById('btn-empty-kaboomeow').addEventListener('click', () => kaboomeowGame.open());
 
 /* Events verdrahten */
@@ -1358,8 +1425,16 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') washGame.close();
     return;
   }
+  if (bellGame.isOpen()) {
+    if (e.key === 'Escape') bellGame.close();
+    return;
+  }
   if (kaboomeowGame.isOpen()) {
     if (e.key === 'Escape') kaboomeowGame.close();
+    return;
+  }
+  if (gamesHubOpen) {
+    if (e.key === 'Escape') closeGamesHub();
     return;
   }
   if (!el.parentModal.classList.contains('hidden')) {

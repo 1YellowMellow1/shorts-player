@@ -538,7 +538,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 16px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: rgba(0, 0, 0, 0.82);
   backdrop-filter: blur(12px);
 }
@@ -581,6 +583,10 @@ body {
 .overlay-card {
   width: 100%;
   max-width: 340px;
+  max-height: calc(100% - 8px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: auto 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 22px;
@@ -650,7 +656,7 @@ body {
 }
 
 .primary-big-btn {
-  background: #ff0000;
+  background: #c62828;
   color: #ffffff;
 }
 
@@ -664,6 +670,43 @@ body {
 .primary-big-btn:active,
 .secondary-big-btn:active {
   transform: scale(0.97);
+}
+
+@media (max-height: 680px) {
+  .overlay-card {
+    padding: 18px 18px;
+  }
+
+  .empty-icon {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 8px;
+  }
+
+  .empty-icon svg {
+    width: 38px;
+    height: 38px;
+  }
+
+  .overlay-title {
+    margin-bottom: 6px;
+    font-size: 20px;
+  }
+
+  .overlay-text {
+    margin-bottom: 14px;
+    font-size: 14px;
+  }
+
+  .primary-big-btn,
+  .secondary-big-btn {
+    min-height: 48px;
+    font-size: 15px;
+  }
+
+  .secondary-big-btn {
+    margin-top: 8px;
+  }
 }
 
 .gate-form {

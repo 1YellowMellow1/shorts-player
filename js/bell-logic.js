@@ -1,0 +1,481 @@
+/**
+ * Spiel- und Physiklogik der Glockenstube (100 % DOM-frei, direkt in node:test prüfbar).
+ * Kein Verlieren, keine Punkte, kein Zeitdruck: jede Glocke schwingt mit echter
+ * Pendeldynamik und eigenem Klöppel-Pendel.
+ */
+
+export const FIXED_DT = 1 / 60;
+export const TIMES_OF_DAY = ['morning', 'day', 'evening', 'night'];
+
+export const BELLS = [
+  {
+    id: 'big',
+    label: 'Große Glocke',
+    freq: 220.0,
+    omega0: 1.85,
+    damping: 0.40,
+    targetAmp: 1.14,
+    maxAmp: 1.36,
+    clapperLimit: 0.34,
+    clapperOmega: 3.1,
+    pan: 0.0,
+    decay: 9.5,
+    mass: 1.0,
+    size: 1.0,
+  },
+  {
+    id: 'mid',
+    label: 'Mittlere Glocke',
+    freq: 261.63,
+    omega0: 2.15,
+    damping: 0.42,
+    targetAmp: 1.12,
+    maxAmp: 1.36,
+    clapperLimit: 0.33,
+    clapperOmega: 3.55,
+    pan: -0.35,
+    decay: 7.4,
+    mass: 0.78,
+    size: 0.84,
+  },
+  {
+    id: 'small',
+    label: 'Kleine Glocke',
+    freq: 329.63,
+    omega0: 2.55,
+    damping: 0.44,
+    targetAmp: 1.10,
+    maxAmp: 1.36,
+    clapperLimit: 0.32,
+    clapperOmega: 4.1,
+    pan: 0.35,
+    decay: 5.8,
+    mass: 0.58,
+    size: 0.69,
+  },
+];
+
+export const BELL_MAP = Object.fromEntries(BELLS.map((b) => [b.id, b]));
+
+const MAX_DT = 0.05;
+const STRIKE_MIN_ANGLE = 0.40;
+const STRIKE_MIN_REL_VEL = 0.45;
+const STRIKE_SIDE_COOLDOWN = 0.24;
+const MOTOR_ACTIVE_ANGLE = 0.56;
+const HAMMER_COOLDOWN = 0.35;
+const HAMMER_STRIKE_DELAY = 0.14;
+const BIRD_COOLDOWN = 16;
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function createSingleBellState(spec) {
+  return {
+    id: spec.id,
+    angle: 0,
+    vel: 0,
+    clapperAngle: 0,
+    clapperVel: 0,
+    motorOn: false,
+    ropePull: 0,
+    lastStrikeLeft: -10,
+    lastStrikeRight: -10,
+    strikeFlash: 0,
+    wheelAngle: 0,
+    creakCooldown: 0,
+    prevVelSign: 0,
+  };
+}
+
+export function createBellState(saved = {}) {
+  const timeOfDay = TIMES_OF_DAY.includes(saved.timeOfDay) ? saved.timeOfDay : 'day';
+  const louversOpen = saved.louversOpen !== false;
+  const lampOn = Boolean(saved.lampOn ?? false);
+
+  return {
+    bells: Object.fromEntries(BELLS.map((spec) => [spec.id, createSingleBellState(spec)])),
+    fullPealActive: false,
+    pealQueue: [],
+    clock: { hour: 11, quarter: 3, flash: 0 },
+    hammer: { phase: 0, active: false, cooldown: 0 },
+    hammerQueue: [],
+    timeOfDay,
+    lampOn,
+    louversOpen,
+    louverAnim: louversOpen ? 1 : 0,
+    time: 0,
+    birdCooldown: 0,
+    birds: [],
+    rings: [],
+  };
+}
+
+function updateFullPealFlag(state) {
+  const anyPendingOn = state.pealQueue.some((item) => item.motorOn);
+  const allOn = BELLS.every((spec) => state.bells[spec.id].motorOn);
+  state.fullPealActive = allOn || anyPendingOn;
+}
+
+function spawnBirds(state) {
+  const birds = [];
+  for (let i = 0; i < 4; i += 1) {
+    birds.push({
+      x: -0.08 - i * 0.11,
+      y: 0.22 + (i % 3) * 0.065 + (i === 3 ? 0.02 : 0),
+      vx: 0.24 + (i % 2) * 0.04,
+      vy: -0.025 + (i % 3) * 0.014,
+      wingPhase: i * 1.4,
+      scale: 0.85 + (i % 3) * 0.14,
+      age: 0,
+      maxAge: 6.5,
+    });
+  }
+  state.birds.push(...birds);
+  state.birdCooldown = BIRD_COOLDOWN;
+}
+
+export function bellAction(state, action) {
+  if (!action || typeof action !== 'object') return { ok: false };
+
+  if (action.type === 'toggleMotor') {
+    const spec = BELL_MAP[action.id];
+    if (!spec) return { ok: false };
+    const bell = state.bells[spec.id];
+    state.pealQueue = state.pealQueue.filter((item) => item.bellId !== spec.id);
+    bell.motorOn = !bell.motorOn;
+    updateFullPealFlag(state);
+    return { ok: true, motorOn: bell.motorOn, bellId: spec.id };
+  }
+
+  if (action.type === 'toggleFullPeal') {
+    const shouldStart = !state.fullPealActive && !BELLS.every((s) => state.bells[s.id].motorOn);
+    state.pealQueue = [];
+    if (shouldStart) {
+      state.fullPealActive = true;
+      state.bells.small.motorOn = true;
+      state.pealQueue.push({ at: state.time + 1.2, bellId: 'mid', motorOn: true });
+      state.pealQueue.push({ at: state.time + 2.4, bellId: 'big', motorOn: true });
+      return { ok: true, fullPealActive: true };
+    }
+    state.fullPealActive = false;
+    state.bells.big.motorOn = false;
+    state.pealQueue.push({ at: state.time + 0.8, bellId: 'mid', motorOn: false });
+    state.pealQueue.push({ at: state.time + 1.6, bellId: 'small', motorOn: false });
+    return { ok: true, fullPealActive: false };
+  }
+
+  if (action.type === 'pull') {
+    const spec = BELL_MAP[action.id];
+    if (!spec) return { ok: false };
+    const bell = state.bells[spec.id];
+    const strength = clamp(Number(action.strength ?? 1) || 1, 0.35, 1.4);
+    bell.ropePull = 1;
+    // Kinderfreundlicher Richtungs-Helfer: immer in sinnvolle Schwungrichtung beschleunigen
+    let dir;
+    if (Math.abs(bell.vel) >= 0.14) {
+      dir = bell.vel > 0 ? 1 : -1;
+    } else {
+      dir = bell.angle <= 0 ? 1 : -1;
+    }
+    const baseBoost = spec.omega0 * 0.62 * strength;
+    bell.vel = clamp(bell.vel + dir * baseBoost, -spec.omega0 * 1.55, spec.omega0 * 1.55);
+    return { ok: true, bellId: spec.id, dir };
+  }
+
+  if (action.type === 'hammer') {
+    if (state.hammer.cooldown > 0) return { ok: false };
+    state.hammer.active = true;
+    state.hammer.phase = 0;
+    state.hammer.cooldown = HAMMER_COOLDOWN;
+    state.hammerQueue.push({
+      at: state.time + HAMMER_STRIKE_DELAY,
+      bellId: 'big',
+      strength: 0.92,
+      kind: 'hour',
+    });
+    return { ok: true };
+  }
+
+  if (action.type === 'advanceClock') {
+    state.clock.quarter = (state.clock.quarter + 1) % 4;
+    if (state.clock.quarter === 0) {
+      state.clock.hour = (state.clock.hour % 12) + 1;
+    }
+    state.clock.flash = 1;
+    // Offene Uhrschläge ersetzen, damit schnelles Antippen sauber bleibt
+    state.hammerQueue = state.hammerQueue.filter((item) => item.kind !== 'quarter' && item.kind !== 'hour');
+    const qCount = state.clock.quarter === 0 ? 4 : state.clock.quarter;
+    for (let i = 0; i < qCount; i += 1) {
+      state.hammerQueue.push({
+        at: state.time + 0.08 + i * 0.55,
+        bellId: 'small',
+        strength: 0.66 + (i === qCount - 1 ? 0.08 : 0),
+        kind: 'quarter',
+      });
+    }
+    if (state.clock.quarter === 0) {
+      const hourStrokes = Math.min(state.clock.hour, 6);
+      const baseAt = state.time + 0.08 + qCount * 0.55 + 0.85;
+      for (let i = 0; i < hourStrokes; i += 1) {
+        state.hammerQueue.push({
+          at: baseAt + i * 1.15,
+          bellId: 'big',
+          strength: 0.94,
+          kind: 'hour',
+        });
+      }
+    }
+    return { ok: true, hour: state.clock.hour, quarter: state.clock.quarter };
+  }
+
+  if (action.type === 'chime') {
+    state.hammerQueue = state.hammerQueue.filter((item) => item.kind !== 'chime');
+    const motif = ['small', 'mid', 'big', 'mid'];
+    motif.forEach((bellId, idx) => {
+      state.hammerQueue.push({
+        at: state.time + 0.04 + idx * 0.62,
+        bellId,
+        strength: idx === 2 ? 0.88 : 0.72,
+        kind: 'chime',
+      });
+    });
+    return { ok: true };
+  }
+
+  if (action.type === 'cycleTimeOfDay') {
+    const idx = TIMES_OF_DAY.indexOf(state.timeOfDay);
+    const next = TIMES_OF_DAY[(idx + 1) % TIMES_OF_DAY.length];
+    state.timeOfDay = next;
+    if (next === 'night') state.lampOn = true;
+    return { ok: true, timeOfDay: next, lampOn: state.lampOn };
+  }
+
+  if (action.type === 'toggleLamp') {
+    state.lampOn = !state.lampOn;
+    return { ok: true, lampOn: state.lampOn };
+  }
+
+  if (action.type === 'toggleLouvers') {
+    state.louversOpen = !state.louversOpen;
+    if (state.louversOpen && state.birdCooldown <= 0) {
+      const swinging = BELLS.some((s) => Math.abs(state.bells[s.id].angle) > 0.35);
+      if (swinging) spawnBirds(state);
+    }
+    return { ok: true, louversOpen: state.louversOpen };
+  }
+
+  return { ok: false };
+}
+
+function stepSingle(state, dt, events) {
+  state.time += dt;
+  state.birdCooldown = Math.max(0, state.birdCooldown - dt);
+  state.clock.flash = Math.max(0, state.clock.flash - dt * 2.4);
+  state.hammer.cooldown = Math.max(0, state.hammer.cooldown - dt);
+
+  if (state.hammer.active) {
+    state.hammer.phase += dt / 0.44;
+    if (state.hammer.phase >= 1) {
+      state.hammer.phase = 0;
+      state.hammer.active = false;
+    }
+  }
+
+  // Geplante Vollgeläut-Schaltungen
+  if (state.pealQueue.length > 0) {
+    const remaining = [];
+    for (const item of state.pealQueue) {
+      if (item.at <= state.time) {
+        const bell = state.bells[item.bellId];
+        if (bell && bell.motorOn !== item.motorOn) {
+          bell.motorOn = item.motorOn;
+          events.motorClicks.push({ bellId: item.bellId, motorOn: item.motorOn });
+        }
+      } else {
+        remaining.push(item);
+      }
+    }
+    state.pealQueue = remaining;
+    updateFullPealFlag(state);
+  }
+
+  // Geplante Hammer- & Uhrschläge
+  if (state.hammerQueue.length > 0) {
+    const remaining = [];
+    for (const item of state.hammerQueue) {
+      if (item.at <= state.time) {
+        const bell = state.bells[item.bellId];
+        if (bell) {
+          if (item.bellId === 'big' && !state.hammer.active) {
+            state.hammer.active = true;
+            state.hammer.phase = 0.31;
+          }
+          bell.strikeFlash = Math.max(bell.strikeFlash, 0.9);
+          state.rings.push({
+            bellId: item.bellId,
+            side: 1,
+            age: 0,
+            maxAge: 1.5,
+            strength: item.strength,
+          });
+          events.hammerStrikes.push({
+            bellId: item.bellId,
+            strength: item.strength,
+            kind: item.kind,
+          });
+        }
+      } else {
+        remaining.push(item);
+      }
+    }
+    state.hammerQueue = remaining;
+  }
+
+  // Glocken- und Klöppel-Physik
+  for (const spec of BELLS) {
+    const bell = state.bells[spec.id];
+    const prevAngle = bell.angle;
+
+    let accel = -spec.omega0 * spec.omega0 * Math.sin(bell.angle) - spec.damping * bell.vel;
+
+    if (bell.motorOn) {
+      // Energiebasierter Linearmotor im unteren Durchgang: schwingt organisch hoch
+      const currentEnergy =
+        0.5 * bell.vel * bell.vel + spec.omega0 * spec.omega0 * (1 - Math.cos(bell.angle));
+      const targetEnergy = spec.omega0 * spec.omega0 * (1 - Math.cos(spec.targetAmp));
+
+      if (Math.abs(bell.angle) < MOTOR_ACTIVE_ANGLE && currentEnergy < targetEnergy * 1.04) {
+        const deficit = clamp((targetEnergy - currentEnergy) / targetEnergy, 0, 1);
+        let dir;
+        if (Math.abs(bell.vel) < 0.1) {
+          dir = bell.angle <= 0 ? 1 : -1;
+        } else {
+          dir = bell.vel > 0 ? 1 : -1;
+        }
+        const drive = (1.65 + 4.2 * deficit) * spec.omega0;
+        accel += dir * drive;
+      }
+    }
+
+    bell.vel += accel * dt;
+    bell.angle += bell.vel * dt;
+    if (Math.abs(bell.angle) > spec.maxAmp) {
+      bell.angle = Math.sign(bell.angle) * spec.maxAmp;
+      bell.vel *= -0.25;
+    }
+
+    bell.wheelAngle = bell.angle * 1.08;
+    bell.ropePull = Math.max(0, bell.ropePull - dt * 3.8);
+    bell.strikeFlash = Math.max(0, bell.strikeFlash - dt * 3.2);
+    bell.creakCooldown = Math.max(0, bell.creakCooldown - dt);
+
+    // Dezentes Holzknarren an den Umkehrpunkten beim kräftigen Schwingen
+    const velSign = Math.abs(bell.vel) > 0.15 ? Math.sign(bell.vel) : 0;
+    if (velSign !== 0 && bell.prevVelSign !== 0 && velSign !== bell.prevVelSign) {
+      if (Math.abs(bell.angle) > 0.35 && bell.creakCooldown <= 0) {
+        events.creaks.push({
+          bellId: spec.id,
+          intensity: clamp(Math.abs(bell.angle) / spec.targetAmp, 0.2, 1),
+        });
+        bell.creakCooldown = 0.7;
+      }
+    }
+    if (velSign !== 0) bell.prevVelSign = velSign;
+
+    // Eigenes Klöppel-Pendel (träges Mitschwingen innerhalb des Glockenmantels)
+    const relAccel =
+      -spec.clapperOmega * spec.clapperOmega * Math.sin(bell.angle + bell.clapperAngle) -
+      accel * 0.96 -
+      1.25 * bell.clapperVel;
+    bell.clapperVel += relAccel * dt;
+    bell.clapperAngle += bell.clapperVel * dt;
+
+    if (bell.clapperAngle >= spec.clapperLimit) {
+      const impact = Math.abs(bell.clapperVel);
+      bell.clapperAngle = spec.clapperLimit;
+      if (
+        Math.abs(bell.angle) >= STRIKE_MIN_ANGLE &&
+        impact >= STRIKE_MIN_REL_VEL &&
+        state.time - bell.lastStrikeRight >= STRIKE_SIDE_COOLDOWN &&
+        (Math.abs(prevAngle) <= Math.abs(bell.angle) || impact >= 0.9)
+      ) {
+        const strength = clamp((impact - 0.15) / 3.0 + Math.abs(bell.angle) * 0.34, 0.24, 1.0);
+        bell.lastStrikeRight = state.time;
+        bell.strikeFlash = 1;
+        state.rings.push({ bellId: spec.id, side: 1, age: 0, maxAge: 1.45, strength });
+        events.strikes.push({ bellId: spec.id, side: 1, strength, angle: bell.angle });
+        if (state.louversOpen && strength >= 0.56 && state.birdCooldown <= 0) {
+          spawnBirds(state);
+          events.birdsSpawned = true;
+        }
+      }
+      bell.clapperVel = -Math.abs(bell.clapperVel) * 0.22;
+    } else if (bell.clapperAngle <= -spec.clapperLimit) {
+      const impact = Math.abs(bell.clapperVel);
+      bell.clapperAngle = -spec.clapperLimit;
+      if (
+        Math.abs(bell.angle) >= STRIKE_MIN_ANGLE &&
+        impact >= STRIKE_MIN_REL_VEL &&
+        state.time - bell.lastStrikeLeft >= STRIKE_SIDE_COOLDOWN &&
+        (Math.abs(prevAngle) <= Math.abs(bell.angle) || impact >= 0.9)
+      ) {
+        const strength = clamp((impact - 0.15) / 3.0 + Math.abs(bell.angle) * 0.34, 0.24, 1.0);
+        bell.lastStrikeLeft = state.time;
+        bell.strikeFlash = 1;
+        state.rings.push({ bellId: spec.id, side: -1, age: 0, maxAge: 1.45, strength });
+        events.strikes.push({ bellId: spec.id, side: -1, strength, angle: bell.angle });
+        if (state.louversOpen && strength >= 0.56 && state.birdCooldown <= 0) {
+          spawnBirds(state);
+          events.birdsSpawned = true;
+        }
+      }
+      bell.clapperVel = Math.abs(bell.clapperVel) * 0.22;
+    }
+  }
+
+  // Schallluken weich öffnen/schließen
+  const targetLouver = state.louversOpen ? 1 : 0;
+  state.louverAnim += (targetLouver - state.louverAnim) * Math.min(1, dt * 6.5);
+
+  // Schallwellen-Ringe altern lassen
+  if (state.rings.length > 0) {
+    const alive = [];
+    for (const r of state.rings) {
+      r.age += dt;
+      if (r.age < r.maxAge) alive.push(r);
+    }
+    state.rings = alive;
+  }
+
+  // Vögel weiterbewegen
+  if (state.birds.length > 0) {
+    const alive = [];
+    for (const b of state.birds) {
+      b.age += dt;
+      b.x += b.vx * dt;
+      b.y += (b.vy + Math.sin(b.age * 3.2 + b.wingPhase) * 0.015) * dt;
+      b.wingPhase += dt * 11.5;
+      if (b.age < b.maxAge && b.x < 1.25) alive.push(b);
+    }
+    state.birds = alive;
+  }
+}
+
+export function stepBellState(state, rawDt) {
+  const dtTotal = clamp(Number(rawDt) || 0, 0, MAX_DT);
+  const events = {
+    strikes: [],
+    hammerStrikes: [],
+    creaks: [],
+    motorClicks: [],
+    birdsSpawned: false,
+  };
+  let remaining = dtTotal;
+  while (remaining > 1e-6) {
+    const step = Math.min(remaining, FIXED_DT);
+    stepSingle(state, step, events);
+    remaining -= step;
+  }
+  return events;
+}

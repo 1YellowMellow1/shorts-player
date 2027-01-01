@@ -17,6 +17,7 @@
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <link rel="stylesheet" href="./css/styles.css" />
     <link rel="stylesheet" href="./css/game.css" />
+    <link rel="stylesheet" href="./css/bell.css" />
   </head>
   <body>
     <div class="viewport-bg">
@@ -233,7 +234,7 @@
           </section>
 
           <!-- Keine Clips / Offline-Hinweis -->
-          <section class="overlay empty-overlay hidden" id="empty-overlay" aria-label="Hinweis">
+          <section class="overlay empty-overlay hidden" id="empty-overlay" role="dialog" aria-modal="true" aria-labelledby="empty-title">
             <div class="overlay-card">
               <div class="empty-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -266,6 +267,15 @@
                 </svg>
                 Waschmaschine spielen
               </button>
+              <button type="button" class="secondary-big-btn" id="btn-empty-bell">
+                <svg viewBox="0 0 24 24" class="btn-inline-svg" aria-hidden="true">
+                  <path
+                    fill="#fbbf24"
+                    d="M12 3a1.5 1.5 0 0 1 1.5 1.5v.3C16.2 5.4 18 8 18 11.4V16l2 2.2v1H4v-1L6 16v-4.6C6 8 7.8 5.4 10.5 4.8v-.3A1.5 1.5 0 0 1 12 3Zm0 19a2.6 2.6 0 0 1-2.5-1.9h5A2.6 2.6 0 0 1 12 22Z"
+                  />
+                </svg>
+                Glockenturm spielen
+              </button>
               <button type="button" class="secondary-big-btn" id="btn-empty-kaboomeow">
                 <svg viewBox="0 0 64 64" class="btn-inline-svg" aria-hidden="true">
                   <circle cx="32" cy="32" r="28" fill="#ffd166" stroke="#2b211b" stroke-width="5" />
@@ -275,6 +285,72 @@
                   <path d="M29 41l3 3 3-3" fill="none" stroke="#2b211b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
                 Kaboomeow spielen
+              </button>
+            </div>
+          </section>
+
+          <!-- Spiele-Auswahl (3 große Bild-Karten, ohne Lesen bedienbar) -->
+          <section
+            class="games-hub-overlay hidden"
+            id="games-hub-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Spiele"
+          >
+            <div class="games-hub-top">
+              <button type="button" class="game-round-btn" id="hub-close" aria-label="Spiele-Auswahl schließen">
+                <svg viewBox="0 0 24 24" class="game-top-svg" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+              <h2 class="games-hub-title">Spiele</h2>
+              <span class="games-hub-spacer" aria-hidden="true"></span>
+            </div>
+            <div class="games-hub-grid">
+              <button type="button" class="hub-card hub-card-wash" id="hub-open-wash">
+                <span class="hub-card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 56 56" class="hub-card-svg">
+                    <rect x="9" y="5" width="38" height="46" rx="7" fill="#f8fafc" stroke="#334155" stroke-width="2.8" />
+                    <rect x="9" y="5" width="38" height="11" rx="5" fill="#cbd5e1" stroke="#334155" stroke-width="2.4" />
+                    <rect x="14" y="9" width="10" height="4.5" rx="1.5" fill="#64748b" />
+                    <circle cx="33" cy="11" r="2.2" fill="#0ea5e9" />
+                    <circle cx="40" cy="11" r="3.2" fill="#1e293b" />
+                    <circle cx="28" cy="33" r="13" fill="#475569" stroke="#1e293b" stroke-width="2.2" />
+                    <circle cx="28" cy="33" r="9.8" fill="#0ea5e9" />
+                    <path d="M18.6 34.5 Q23.5 30 28 34.5 T37.4 34.5 A9.8 9.8 0 0 1 18.6 34.5 Z" fill="#e0f2fe" />
+                    <circle cx="23.5" cy="28.5" r="2.2" fill="#ffffff" opacity="0.9" />
+                  </svg>
+                </span>
+                <span class="hub-card-name">Waschmaschine</span>
+              </button>
+
+              <button type="button" class="hub-card hub-card-bell" id="hub-open-bell">
+                <span class="hub-card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 56 56" class="hub-card-svg">
+                    <path d="M10 49 V24 Q10 8 28 8 Q46 8 46 24 V49 Z" fill="#334155" stroke="#5b3610" stroke-width="2.2" />
+                    <path d="M12 48 V25 Q12 10 28 10 Q44 10 44 25 V48 Z" fill="#60a5fa" opacity="0.35" />
+                    <rect x="17" y="16" width="22" height="5" rx="2.5" fill="#7c4a21" />
+                    <path d="M28 20 C20.5 20 18.2 26.5 17.6 34.5 L13.5 42.5 H42.5 L38.4 34.5 C37.8 26.5 35.5 20 28 20 Z" fill="#eab308" stroke="#5b3610" stroke-width="2.4" stroke-linejoin="round" />
+                    <path d="M20.2 33.5 H35.8" stroke="#fef08a" stroke-width="2.2" stroke-linecap="round" />
+                    <circle cx="28" cy="45.5" r="3.8" fill="#334155" />
+                    <path d="M9 28 Q5.5 32.5 9 37" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round" />
+                    <path d="M47 28 Q50.5 32.5 47 37" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round" />
+                  </svg>
+                </span>
+                <span class="hub-card-name">Glockenturm</span>
+              </button>
+
+              <button type="button" class="hub-card hub-card-kaboomeow" id="hub-open-kaboomeow">
+                <span class="hub-card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 64 64" class="hub-card-svg">
+                    <circle cx="32" cy="32" r="28" fill="#ffd166" stroke="#2b211b" stroke-width="4.5" />
+                    <path d="M16 30L18 13l11 10h6l11-10 2 17a16 15 0 0 1-32 0z" fill="#8d99a6" stroke="#2b211b" stroke-width="3.4" stroke-linejoin="round" />
+                    <circle cx="25" cy="35" r="3.1" fill="#2b211b" />
+                    <circle cx="39" cy="35" r="3.1" fill="#2b211b" />
+                    <path d="M29 41l3 3 3-3" fill="none" stroke="#2b211b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span class="hub-card-name">Kaboomeow</span>
               </button>
             </div>
           </section>
@@ -363,6 +439,50 @@
               sandbox="allow-scripts allow-same-origin"
               allow="autoplay"
             ></iframe>
+          </section>
+
+          <!-- Glockenstuben-Spiel (ohne Internet spielbar) -->
+          <section
+            class="bell-overlay hidden"
+            id="bell-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Glockenturm"
+          >
+            <div class="bell-top">
+              <button type="button" class="game-round-btn" id="bell-close" aria-label="Glockenturm schließen">
+                <svg viewBox="0 0 24 24" class="bell-top-svg" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+              <div class="bell-top-actions">
+                <button type="button" class="game-round-btn" id="bell-time" aria-label="Tageszeit wechseln"></button>
+                <button type="button" class="game-round-btn" id="bell-lamp" aria-label="Turm-Laterne einschalten" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" class="bell-top-svg" aria-hidden="true">
+                    <path fill="currentColor" d="M9 21h6v-1.5H9V21Zm3-19a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2Zm2.85 11.1-.85.6V16h-4v-2.3l-.85-.6a5 5 0 1 1 5.7 0Z" />
+                  </svg>
+                </button>
+                <button type="button" class="game-round-btn" id="bell-louvers" aria-label="Schallluken schließen" aria-pressed="true"></button>
+                <button type="button" class="game-round-btn" id="bell-mute" aria-label="Ton ausschalten">
+                  <svg viewBox="0 0 24 24" class="bell-top-svg" id="bell-mute-on" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z"
+                    />
+                  </svg>
+                  <svg viewBox="0 0 24 24" class="bell-top-svg hidden" id="bell-mute-off" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="bell-stage" id="bell-stage">
+              <canvas id="bell-canvas" aria-label="Glockenstube mit drei Kirchenglocken"></canvas>
+            </div>
+            <div class="bell-dock" id="bell-dock"></div>
           </section>
         </div>
 

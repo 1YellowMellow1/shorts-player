@@ -1,15 +1,19 @@
-const CACHE_NAME = 'shorts-player-shell-v19';
+const CACHE_NAME = 'shorts-player-shell-v21';
 const APP_SHELL = [
   './',
   './index.html',
   './css/styles.css',
   './css/game.css',
+  './css/bell.css',
   './js/app.js',
   './js/clips.js',
   './js/logic.js',
   './js/game.js',
   './js/game-logic.js',
   './js/game-sound.js',
+  './js/bell.js',
+  './js/bell-logic.js',
+  './js/bell-sound.js',
   './js/kaboomeow.js',
   './games/kaboomeow/files.json',
   './manifest.webmanifest',

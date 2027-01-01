@@ -194,3 +194,13 @@ export function sanitizeCustomClips(rawClips, validCategories = MIX_ORDER) {
   }
   return out;
 }
+
+/**
+ * Entscheidet, ob ein Video nach dem Schließen eines Overlays weiterlaufen soll.
+ * Wenn bereits ein anderes Overlay offen war (z. B. Wechsel Hub -> Spiel), bleibt
+ * der zuvor gemerkte Zustand unverändert erhalten.
+ */
+export function resolveOverlayResume(prevResume, { anyOtherOpen, started, isPausedByUser }) {
+  if (anyOtherOpen) return Boolean(prevResume);
+  return Boolean(started && !isPausedByUser);
+}

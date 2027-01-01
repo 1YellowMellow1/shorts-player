@@ -8,8 +8,10 @@ Es werden **keine Videodateien** lokal gespeichert oder hochgeladen — alle Cli
 - Flüssiges Hochkant-Wischkarussell (Live-Mitziehen am Finger), Mausrad & Pfeiltasten
 - Transparentes Schutz-Overlay gegen versehentliches Wegklicken ins offene YouTube
 - Anti-Vorschlag-Auto-Loop: springt kurz vor Clip-Ende automatisch zurück
-- Waschmaschinen-Spiel (Spiel-Symbol oben): 12 Wäschestücke mit Flecken (6 pro Runde), Waschmittel-Flaschen und Pod mit ausfahrbarer Schublade, drei Programme, Temperaturwahl (20/40/60 Grad mit Dampf), Spülgang, Schleuderregler, Trommellicht, drei Maschinen-Looks und interaktive Wäscheleine. Ohne Punkte und Zeitdruck, alle Grafiken und Töne entstehen im Browser, ohne Internet spielbar
-- Kaboomeow-Spiel (Katzen-Symbol oben): eigenständiges Saugroboter-Spiel im isolierten Vollbild-Rahmen mit 3D-/2D-Umschalter, ohne Internet spielbar (Offline-Cache über Service Worker)
+- Spiele-Auswahl (Spiel-Symbol oben): öffnet eine lesefreie Auswahl mit drei großen Bild-Karten (Waschmaschine, Glockenturm, Kaboomeow) — alle drei Spiele laufen komplett ohne Internet
+- Waschmaschinen-Spiel: 12 Wäschestücke mit Flecken (6 pro Runde), Waschmittel-Flaschen und Pod mit ausfahrbarer Schublade, drei Programme, Temperaturwahl (20/40/60 Grad mit Dampf), Spülgang, Schleuderregler, Trommellicht, drei Maschinen-Looks und interaktive Wäscheleine. Ohne Punkte und Zeitdruck, alle Grafiken und Töne entstehen im Browser, ohne Internet spielbar
+- Glockenturm-Spiel (Glockenstube): drei Bronze-Glocken mit Pendel- und Klöppelphysik (Stimmung a⁰–c¹–e¹), Handläuten an geflochtenen Seilen mit roten Quasten, Motor-Schalter, gestaffeltes Vollgeläut, anklickbare Turmuhr mit Viertel-/Stundenschlag, äußerer Schlaghammer, bewegliche Schallluken (hörbarer Filter), Tageszeiten (Morgen/Mittag/Abendrot/Sternennacht), Turm-Laterne und vorbeifliegende Vögel. Realistischer Glockenklang über 11 Bronze-Moden und Stereo-Kirchturmhall (WebAudio, ohne Audiodateien)
+- Kaboomeow-Spiel: eigenständiges Saugroboter-Spiel im isolierten Vollbild-Rahmen mit 3D-/2D-Umschalter, ohne Internet spielbar (Offline-Cache über Service Worker)
 - Geschützter Elternbereich (Menü-Symbol 2,5 s gedrückt halten + Rechenaufgabe)
 - Im Elternbereich: neue YouTube-/Shorts-Links per oEmbed hinzufügen, Lautstärke pro Clip, Ausblenden/Löschen, JSON-Backup
 
