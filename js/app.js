@@ -7,6 +7,7 @@ import {
   stripEmojis,
 } from './logic.js';
 import { createWashGame } from './game.js';
+import { createKaboomeowGame } from './kaboomeow.js';
 
 const STORAGE_KEY = 'shorts_player_state_v1';
 const HOLD_DURATION_MS = 2500;
@@ -318,6 +319,39 @@ function renderCategoryBar() {
   gameBtn.appendChild(buildGameIcon());
   gameBtn.addEventListener('click', () => washGame.open());
   el.categoryBar.appendChild(gameBtn);
+
+  const kaboomeowBtn = document.createElement('button');
+  kaboomeowBtn.type = 'button';
+  kaboomeowBtn.className = 'cat-btn';
+  kaboomeowBtn.id = 'btn-kaboomeow';
+  kaboomeowBtn.setAttribute('aria-label', 'Kaboomeow spielen');
+  kaboomeowBtn.title = 'Kaboomeow';
+  kaboomeowBtn.appendChild(buildKaboomeowIcon());
+  kaboomeowBtn.addEventListener('click', () => kaboomeowGame.open());
+  el.categoryBar.appendChild(kaboomeowBtn);
+}
+
+function buildKaboomeowIcon() {
+  const svg = svgEl('svg', { viewBox: '0 0 36 36', class: 'cat-svg', 'aria-hidden': 'true' });
+  svgEl('circle', { cx: 18, cy: 18, r: 15.5, fill: '#ffd166', stroke: '#2b211b', 'stroke-width': 2.6 }, svg);
+  svgEl('path', {
+    d: 'M9 17 L10.2 7.5 L16.2 13 H19.8 L25.8 7.5 L27 17 A9 8.4 0 0 1 9 17 Z',
+    fill: '#8d99a6',
+    stroke: '#2b211b',
+    'stroke-width': 2,
+    'stroke-linejoin': 'round',
+  }, svg);
+  svgEl('circle', { cx: 14, cy: 19.6, r: 1.7, fill: '#2b211b' }, svg);
+  svgEl('circle', { cx: 22, cy: 19.6, r: 1.7, fill: '#2b211b' }, svg);
+  svgEl('path', {
+    d: 'M16.2 23 L18 24.8 L19.8 23',
+    fill: 'none',
+    stroke: '#2b211b',
+    'stroke-width': 1.8,
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  }, svg);
+  return svg;
 }
 
 function buildGameIcon() {
@@ -556,7 +590,7 @@ function maskPlayerWhileLoading() {
 function onPlayerStateChange(event) {
   const YTState = window.YT?.PlayerState;
   if (!YTState) return;
-  if (event.data === YTState.PLAYING && washGame.isOpen()) {
+  if (event.data === YTState.PLAYING && isAnyGameOpen()) {
     // Läuft das Video erst nach dem Öffnen des Spiels an: sofort wieder anhalten
     revealPlayerFrame();
     pausePlayerSafely();
@@ -1129,6 +1163,7 @@ const washGame = createWashGame({
   isMuted: () => isMuted,
   onToggleMute: () => toggleMute(),
   onOpen: () => {
+    if (kaboomeowGame.isOpen()) kaboomeowGame.close();
     resumeAfterGame = started && !isPausedByUser;
     pausePlayerSafely();
   },
@@ -1141,7 +1176,27 @@ const washGame = createWashGame({
     }
   },
 });
+const kaboomeowGame = createKaboomeowGame({
+  root: document.getElementById('kaboomeow-overlay'),
+  onOpen: () => {
+    if (washGame.isOpen()) washGame.close();
+    resumeAfterGame = started && !isPausedByUser;
+    pausePlayerSafely();
+  },
+  onClose: () => {
+    if (!resumeAfterGame || !playerReady || !player) return;
+    try {
+      player.playVideo();
+    } catch {
+      playClip(getCurrentClip());
+    }
+  },
+});
+function isAnyGameOpen() {
+  return washGame.isOpen() || kaboomeowGame.isOpen();
+}
 document.getElementById('btn-empty-game').addEventListener('click', () => washGame.open());
+document.getElementById('btn-empty-kaboomeow').addEventListener('click', () => kaboomeowGame.open());
 
 /* Events verdrahten */
 el.btnStart.addEventListener('click', () => {
@@ -1301,6 +1356,10 @@ el.touchShield.addEventListener(
 document.addEventListener('keydown', (e) => {
   if (washGame.isOpen()) {
     if (e.key === 'Escape') washGame.close();
+    return;
+  }
+  if (kaboomeowGame.isOpen()) {
+    if (e.key === 'Escape') kaboomeowGame.close();
     return;
   }
   if (!el.parentModal.classList.contains('hidden')) {

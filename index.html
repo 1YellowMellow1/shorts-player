@@ -266,6 +266,16 @@
                 </svg>
                 Waschmaschine spielen
               </button>
+              <button type="button" class="secondary-big-btn" id="btn-empty-kaboomeow">
+                <svg viewBox="0 0 64 64" class="btn-inline-svg" aria-hidden="true">
+                  <circle cx="32" cy="32" r="28" fill="#ffd166" stroke="#2b211b" stroke-width="5" />
+                  <path d="M16 30L18 13l11 10h6l11-10 2 17a16 15 0 0 1-32 0z" fill="#8d99a6" stroke="#2b211b" stroke-width="3.5" stroke-linejoin="round" />
+                  <circle cx="25" cy="35" r="3" fill="#2b211b" />
+                  <circle cx="39" cy="35" r="3" fill="#2b211b" />
+                  <path d="M29 41l3 3 3-3" fill="none" stroke="#2b211b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                Kaboomeow spielen
+              </button>
             </div>
           </section>
 
@@ -317,6 +327,42 @@
               <button type="button" class="game-drum-btn" id="game-drum" aria-label="Trommel"></button>
             </div>
             <div class="game-dock" id="game-dock"></div>
+          </section>
+
+          <!-- Kaboomeow-Spiel (ohne Internet spielbar) -->
+          <section
+            class="kaboomeow-overlay hidden"
+            id="kaboomeow-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Kaboomeow"
+          >
+            <div class="kaboomeow-bar">
+              <button type="button" class="game-round-btn" id="kaboomeow-close" aria-label="Spiel schließen">
+                <svg viewBox="0 0 24 24" class="game-top-svg" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+              <div class="kaboomeow-title">
+                <svg viewBox="0 0 64 64" class="kaboomeow-title-svg" aria-hidden="true">
+                  <circle cx="32" cy="32" r="28" fill="#ffd166" stroke="#2b211b" stroke-width="5" />
+                  <path d="M16 30L18 13l11 10h6l11-10 2 17a16 15 0 0 1-32 0z" fill="#8d99a6" stroke="#2b211b" stroke-width="3.5" stroke-linejoin="round" />
+                  <circle cx="25" cy="35" r="3" fill="#2b211b" />
+                  <circle cx="39" cy="35" r="3" fill="#2b211b" />
+                  <path d="M29 41l3 3 3-3" fill="none" stroke="#2b211b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>Kaboomeow</span>
+              </div>
+              <button type="button" class="kaboomeow-mode-btn" id="kaboomeow-mode" aria-label="Auf 2D-Ansicht umschalten" aria-pressed="true">3D</button>
+            </div>
+            <iframe
+              id="kaboomeow-frame"
+              class="kaboomeow-frame"
+              title="Kaboomeow"
+              src="about:blank"
+              sandbox="allow-scripts allow-same-origin"
+              allow="autoplay"
+            ></iframe>
           </section>
         </div>
 

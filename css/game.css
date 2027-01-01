@@ -386,17 +386,132 @@
   }
 }
 
-/* Fünf Symbole oben passen auch auf schmale Handys */
-@media (max-width: 403px) {
-  .category-bar {
+/* Sechs Symbole oben passen auch auf mittelgroße (412 px) und schmale Handys (360 px) */
+@media (max-width: 459px) {
+  .top-bar {
+    padding-left: 10px;
+    padding-right: 8px;
     gap: 6px;
+  }
+
+  .category-bar {
+    gap: 7px;
   }
 
   .cat-btn {
     width: 50px;
     height: 50px;
-    border-radius: 16px;
+    border-radius: 15px;
   }
+
+  .cat-svg {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+@media (max-width: 399px) {
+  .top-bar {
+    padding-left: 8px;
+    padding-right: 6px;
+    gap: 4px;
+  }
+
+  .category-bar {
+    gap: 5px;
+  }
+
+  .cat-btn {
+    width: 45px;
+    height: 45px;
+    border-radius: 14px;
+  }
+
+  .cat-svg {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* Kaboomeow-Overlay (eingebettetes Offline-Spiel im isolierten Frame) */
+.kaboomeow-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 36;
+  display: flex;
+  flex-direction: column;
+  background: #f4ead5;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.kaboomeow-overlay.hidden {
+  display: none;
+}
+
+.kaboomeow-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px;
+  background: #f4ead5;
+  color: #2b211b;
+  border-bottom: 1.5px solid rgba(43, 33, 27, 0.14);
+  flex-shrink: 0;
+}
+
+.kaboomeow-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #2b211b;
+  letter-spacing: -0.01em;
+}
+
+.kaboomeow-title-svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.kaboomeow-mode-btn {
+  min-width: 52px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(43, 33, 27, 0.25);
+  background: rgba(255, 255, 255, 0.88);
+  color: #2b211b;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(43, 33, 27, 0.12);
+  transition: transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.kaboomeow-mode-btn[aria-pressed='true'] {
+  background: #2b211b;
+  color: #fffaf0;
+  border-color: #2b211b;
+}
+
+.kaboomeow-mode-btn:active {
+  transform: scale(0.94);
+}
+
+.kaboomeow-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  display: block;
+  background: #f4ead5;
 }
 
 @media (max-height: 700px) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shorts-player-shell-v18';
+const CACHE_NAME = 'shorts-player-shell-v19';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,6 +10,8 @@ const APP_SHELL = [
   './js/game.js',
   './js/game-logic.js',
   './js/game-sound.js',
+  './js/kaboomeow.js',
+  './games/kaboomeow/files.json',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -20,18 +22,28 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) =>
-        Promise.all(
-          APP_SHELL.map(async (url) => {
-            // HTTP-Cache (z. B. max-age=600 auf GitHub Pages) beim Update immer umgehen
-            const response = await fetch(url, { cache: 'reload' });
-            if (!response.ok) {
-              throw new Error(`SW install fetch failed: ${url} (${response.status})`);
-            }
-            await cache.put(url, response);
-          })
-        )
-      )
+      .then(async (cache) => {
+        // HTTP-Cache (z. B. max-age=600 auf GitHub Pages) beim Update immer umgehen
+        const fetchAndCache = async (url) => {
+          const response = await fetch(url, { cache: 'reload' });
+          if (!response.ok) {
+            throw new Error(`SW install fetch failed: ${url} (${response.status})`);
+          }
+          await cache.put(url, response);
+          return response;
+        };
+
+        await Promise.all(APP_SHELL.map((url) => fetchAndCache(url)));
+
+        // Kaboomeow-Assets dynamisch aus files.json vorab cachen
+        const manifestRes = await cache.match('./games/kaboomeow/files.json');
+        if (manifestRes) {
+          const gameFiles = await manifestRes.json();
+          if (Array.isArray(gameFiles)) {
+            await Promise.all(gameFiles.map((url) => fetchAndCache(url)));
+          }
+        }
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -72,13 +84,16 @@ self.addEventListener('fetch', (event) => {
         return response;
       })
       .catch(() =>
-        caches.match(request).then((hit) => {
-          if (hit) return hit;
-          if (request.mode === 'navigate') {
-            return caches.match('./index.html');
-          }
-          return undefined;
-        })
+        caches
+          .match(request)
+          .then((hit) => hit || caches.match(request, { ignoreSearch: true }))
+          .then((hit) => {
+            if (hit) return hit;
+            if (request.mode === 'navigate') {
+              return caches.match('./index.html');
+            }
+            return undefined;
+          })
       )
   );
 });
