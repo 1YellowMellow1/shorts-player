@@ -9,6 +9,7 @@ import {
 } from './logic.js';
 import { createWashGame } from './game.js';
 import { createBellGame } from './bell.js';
+import { createCarwashGame } from './carwash.js';
 import { createKaboomeowGame } from './kaboomeow.js';
 import { createAlbumStore } from './album-store.js';
 import { createAlbumOverlay } from './album.js';
@@ -1396,6 +1397,7 @@ function isAnyOtherGameOpen(except = null) {
     (except !== 'hub' && gamesHubOpen) ||
     (except !== 'wash' && washGame.isOpen()) ||
     (except !== 'bell' && bellGame.isOpen()) ||
+    (except !== 'carwash' && carwashGame.isOpen()) ||
     (except !== 'kaboomeow' && kaboomeowGame.isOpen()) ||
     (except !== 'album' && albumOverlay.isOpen())
   );
@@ -1440,12 +1442,14 @@ function closeOtherGames(except) {
   const keyMap = {
     wash: 'washGame',
     bell: 'bellGame',
+    carwash: 'carwashGame',
     kaboomeow: 'kaboomeowGame',
     album: 'albumOverlay',
   };
   if (gamesHubOpen) closeGamesHub({ keepPaused: true, replaceHistoryKey: keyMap[except] || null });
   if (except !== 'wash' && washGame.isOpen()) washGame.close();
   if (except !== 'bell' && bellGame.isOpen()) bellGame.close();
+  if (except !== 'carwash' && carwashGame.isOpen()) carwashGame.close();
   if (except !== 'kaboomeow' && kaboomeowGame.isOpen()) kaboomeowGame.close();
   if (except !== 'album' && albumOverlay.isOpen()) albumOverlay.close();
   switchingBetweenOverlays = false;
@@ -1473,6 +1477,17 @@ const bellGame = createBellGame({
   onClose: () => maybeResumeVideoAfterOverlay(),
   diagnostics,
 });
+const carwashGame = createCarwashGame({
+  root: document.getElementById('carwash-overlay'),
+  isMuted: () => isMuted,
+  onToggleMute: () => toggleMute(),
+  onOpen: () => {
+    captureResumeBeforeOverlay('carwash');
+    closeOtherGames('carwash');
+  },
+  onClose: () => maybeResumeVideoAfterOverlay(),
+  diagnostics,
+});
 const kaboomeowGame = createKaboomeowGame({
   root: document.getElementById('kaboomeow-overlay'),
   onOpen: () => {
@@ -1485,6 +1500,7 @@ const kaboomeowGame = createKaboomeowGame({
 getActiveGameId = () => {
   if (washGame.isOpen()) return 'wash';
   if (bellGame.isOpen()) return 'bell';
+  if (carwashGame.isOpen()) return 'carwash';
   if (kaboomeowGame.isOpen()) return 'kaboomeow';
   return 'app';
 };
@@ -1505,6 +1521,7 @@ function isAnyGameOpen() {
     gamesHubOpen ||
     washGame.isOpen() ||
     bellGame.isOpen() ||
+    carwashGame.isOpen() ||
     kaboomeowGame.isOpen() ||
     albumOverlay.isOpen()
   );
@@ -1536,6 +1553,12 @@ document.getElementById('hub-open-bell').addEventListener('click', () => {
   switchingBetweenOverlays = false;
   bellGame.open();
 });
+document.getElementById('hub-open-carwash').addEventListener('click', () => {
+  switchingBetweenOverlays = true;
+  closeGamesHub({ keepPaused: true, replaceHistoryKey: 'carwashGame' });
+  switchingBetweenOverlays = false;
+  carwashGame.open();
+});
 document.getElementById('hub-open-kaboomeow').addEventListener('click', () => {
   switchingBetweenOverlays = true;
   closeGamesHub({ keepPaused: true, replaceHistoryKey: 'kaboomeowGame' });
@@ -1544,6 +1567,7 @@ document.getElementById('hub-open-kaboomeow').addEventListener('click', () => {
 });
 document.getElementById('btn-empty-game').addEventListener('click', () => washGame.open());
 document.getElementById('btn-empty-bell').addEventListener('click', () => bellGame.open());
+document.getElementById('btn-empty-carwash').addEventListener('click', () => carwashGame.open());
 document.getElementById('btn-empty-kaboomeow').addEventListener('click', () => kaboomeowGame.open());
 document.getElementById('btn-empty-album').addEventListener('click', () => albumOverlay.open());
 
@@ -1709,6 +1733,10 @@ document.addEventListener('keydown', (e) => {
   }
   if (bellGame.isOpen()) {
     if (e.key === 'Escape') bellGame.close();
+    return;
+  }
+  if (carwashGame.isOpen()) {
+    if (e.key === 'Escape') carwashGame.close();
     return;
   }
   if (kaboomeowGame.isOpen()) {

@@ -1467,8 +1467,8 @@ export function createBellGame({
       louversOpen: state.louversOpen,
     });
     root.classList.remove('hidden');
-    sound.resume();
     sound.setMuted(isMuted());
+    sound.resume();
     sound.setLouvers(state.louversOpen);
     updateTopButtons();
     renderDock();

@@ -12,10 +12,11 @@ const MAX_SESSION_MS = 4 * 3600 * 1000;
 const MAX_TEXT_LEN = 240;
 
 const BELL_PREFS_KEY = 'shorts_player_bell_prefs_v1';
+const CARWASH_PREFS_KEY = 'shorts_player_carwash_prefs_v1';
 const KABOOMEOW_GFX_KEY = 'shorts_player_kaboomeow_gfx_v1';
 const KABOOMEOW_SAVE_KEY = 'kaboomeow_save_v1';
 
-const GAME_KEYS = ['wash', 'bell', 'kaboomeow', 'app'];
+const GAME_KEYS = ['wash', 'bell', 'carwash', 'kaboomeow', 'app'];
 
 function safeNowIso(nowFn) {
   const ts = typeof nowFn === 'function' ? nowFn() : Date.now();
@@ -88,6 +89,17 @@ export function createEmptyDiagData(nowIso = new Date().toISOString()) {
         slowFrames: 0,
         lastOpenAt: null,
       },
+      carwash: {
+        opens: 0,
+        totalMs: 0,
+        actions: 0,
+        rejectedActions: 0,
+        viewSwitches: 0,
+        errors: 0,
+        slowFrames: 0,
+        lastPhase: null,
+        lastOpenAt: null,
+      },
       kaboomeow: {
         opens: 0,
         totalMs: 0,
@@ -134,6 +146,20 @@ export function sanitizeDiagData(raw, nowIso = new Date().toISOString()) {
     errors: toNonNegInt(bellRaw.errors),
     slowFrames: toNonNegInt(bellRaw.slowFrames),
     lastOpenAt: toOptionalString(bellRaw.lastOpenAt, 40),
+  };
+
+  const cwRaw =
+    statsRaw.carwash && typeof statsRaw.carwash === 'object' ? statsRaw.carwash : {};
+  def.stats.carwash = {
+    opens: toNonNegInt(cwRaw.opens),
+    totalMs: toNonNegInt(cwRaw.totalMs),
+    actions: toNonNegInt(cwRaw.actions),
+    rejectedActions: toNonNegInt(cwRaw.rejectedActions),
+    viewSwitches: toNonNegInt(cwRaw.viewSwitches),
+    errors: toNonNegInt(cwRaw.errors),
+    slowFrames: toNonNegInt(cwRaw.slowFrames),
+    lastPhase: toOptionalString(cwRaw.lastPhase, 32),
+    lastOpenAt: toOptionalString(cwRaw.lastOpenAt, 40),
   };
 
   const kabRaw =
@@ -228,19 +254,24 @@ export function summarizeDiagnostics(data) {
   const s = safe.stats || {};
   const wash = s.wash || {};
   const bell = s.bell || {};
+  const carwash = s.carwash || {};
   const kab = s.kaboomeow || {};
   const app = s.app || {};
 
   const errorCount =
     toNonNegInt(wash.errors) +
     toNonNegInt(bell.errors) +
+    toNonNegInt(carwash.errors) +
     toNonNegInt(kab.errors) +
     toNonNegInt(kab.webglLost) +
     toNonNegInt(app.errors) +
     toNonNegInt(app.rejections);
 
   const openCount =
-    toNonNegInt(wash.opens) + toNonNegInt(bell.opens) + toNonNegInt(kab.opens);
+    toNonNegInt(wash.opens) +
+    toNonNegInt(bell.opens) +
+    toNonNegInt(carwash.opens) +
+    toNonNegInt(kab.opens);
 
   const eventCount = Array.isArray(safe.events) ? safe.events.length : 0;
 
@@ -390,7 +421,7 @@ export function createDiagnostics({
     if (bucket) {
       bucket.opens += 1;
       bucket.lastOpenAt = ts;
-      if (g === 'wash' && detail?.phase) {
+      if ((g === 'wash' || g === 'carwash') && detail?.phase) {
         bucket.lastPhase = toOptionalString(detail.phase, 32);
       }
       if (g === 'kaboomeow' && detail?.mode) {
@@ -413,8 +444,8 @@ export function createDiagnostics({
       }
       activeSession = null;
     }
-    if (g === 'wash' && detail?.phase && data.stats.wash) {
-      data.stats.wash.lastPhase = toOptionalString(detail.phase, 32);
+    if ((g === 'wash' || g === 'carwash') && detail?.phase && data.stats[g]) {
+      data.stats[g].lastPhase = toOptionalString(detail.phase, 32);
     }
     if (g === 'kaboomeow' && detail?.mode && data.stats.kaboomeow) {
       data.stats.kaboomeow.lastMode = toOptionalString(detail.mode, 16);
@@ -475,8 +506,8 @@ export function createDiagnostics({
 
   function recordPhaseChange(game, phase) {
     const g = normalizeGame(game);
-    if (g === 'wash' && phase && data.stats.wash) {
-      data.stats.wash.lastPhase = toOptionalString(phase, 32);
+    if ((g === 'wash' || g === 'carwash') && phase && data.stats[g]) {
+      data.stats[g].lastPhase = toOptionalString(phase, 32);
     }
     if (g === 'kaboomeow' && phase && data.stats.kaboomeow) {
       data.stats.kaboomeow.lastMode = toOptionalString(phase, 16);
@@ -623,6 +654,7 @@ export function createDiagnostics({
     };
 
     const bellPrefs = readStorageJson(storage, BELL_PREFS_KEY);
+    const carwashPrefs = readStorageJson(storage, CARWASH_PREFS_KEY);
     const kaboomeowGfxRaw = readStorageRaw(storage, KABOOMEOW_GFX_KEY);
     const kaboomeowGfx =
       kaboomeowGfxRaw === '2d' || kaboomeowGfxRaw === '3d' ? kaboomeowGfxRaw : null;
@@ -634,6 +666,8 @@ export function createDiagnostics({
       env,
       gameStates: {
         bellPrefs: bellPrefs && typeof bellPrefs === 'object' ? compactObject(bellPrefs) : null,
+        carwashPrefs:
+          carwashPrefs && typeof carwashPrefs === 'object' ? compactObject(carwashPrefs) : null,
         kaboomeowGfx,
         kaboomeowSave,
       },
