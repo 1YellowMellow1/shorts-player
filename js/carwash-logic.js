@@ -1,30 +1,21 @@
 /**
- * Spiel- und Simulationslogik der Portalwaschanlage (100 % DOM-frei, direkt in node:test prüfbar).
+ * Spiel- und Simulationslogik der Selbstbedienungs-Portalwaschanlage (100 % DOM-frei).
  * Koordinatenkonvention: u = 0 ist Heck (links), u = 1 ist Front (rechts).
- * Alle Fahrzeuge fahren bei wachsendem carX (-0.45 → 0.5 → 1.65) vorwärts nach rechts.
- * Das Portal rechnet in fahrzeugnormierten Koordinaten portalU ∈ [-0.08, 1.08].
- * Phasen: choose → enter → program → prewash → (foam →) brush → rinse → dry → done.
- * Kein Verlieren, keine Punkte, kein Zeitdruck: falsche Aktionen ändern nichts und liefern ok: false.
+ * Alle Fahrzeuge fahren bei wachsendem carX (-0.55 -> 0.5 -> 1.65) vorwärts nach rechts.
+ * Das Portal rechnet in fahrzeugnormierten Koordinaten portalU in [PORTAL_MIN_U, PORTAL_MAX_U].
+ * Keine automatischen Programme: Jedes Werkzeug (water, foam, brush, wheelBrush, underbody, dryer),
+ * das Portal, der Pendel-Motor, das Rolltor und der Fahrzeugwechsel werden komplett frei gesteuert.
+ * Räumliche Wirkung: Nur dort, wo das Portal wirklich steht/drüberfährt, wird geschäumt,
+ * gebürstet, abgespült oder getrocknet (10 Zonen + individuelle Flecken + beide Räder).
  */
 
 export const FIXED_DT = 1 / 60;
-export const GARAGE_SIZE = 6;
-export const MIN_INTENSITY = 0.25;
-const PORTAL_MIN_U = -0.06;
-const PORTAL_MAX_U = 1.06;
+export const ZONE_COUNT = 10;
+export const PORTAL_MIN_U = -0.06;
+export const PORTAL_MAX_U = 1.06;
 
-export const WASH_STATIONS = ['prewash', 'foam', 'brush', 'rinse', 'dry'];
-export const ALL_PHASES = [
-  'choose',
-  'enter',
-  'program',
-  'prewash',
-  'foam',
-  'brush',
-  'rinse',
-  'dry',
-  'done',
-];
+export const TOOL_IDS = ['water', 'foam', 'brush', 'wheelBrush', 'underbody', 'dryer'];
+export const FOAM_ORDER = ['white', 'pink', 'blue', 'rainbow'];
 
 export const VEHICLES = [
   {
@@ -242,36 +233,6 @@ export const VEHICLES = [
 
 export const VEHICLE_MAP = Object.fromEntries(VEHICLES.map((v) => [v.id, v]));
 
-export const PROGRAMS = {
-  quick: {
-    id: 'quick',
-    label: 'Kurz',
-    stations: ['prewash', 'brush', 'rinse', 'dry'],
-    durations: { prewash: 4.5, brush: 6.5, rinse: 4.5, dry: 5.0 },
-    underbody: false,
-    wax: false,
-    doublePass: false,
-  },
-  standard: {
-    id: 'standard',
-    label: 'Standard',
-    stations: ['prewash', 'foam', 'brush', 'rinse', 'dry'],
-    durations: { prewash: 5.0, foam: 5.5, brush: 8.0, rinse: 5.0, dry: 5.5 },
-    underbody: false,
-    wax: false,
-    doublePass: false,
-  },
-  deluxe: {
-    id: 'deluxe',
-    label: 'Glanz',
-    stations: ['prewash', 'foam', 'brush', 'rinse', 'dry'],
-    durations: { prewash: 5.5, foam: 6.0, brush: 10.5, rinse: 6.5, dry: 6.5 },
-    underbody: true,
-    wax: true,
-    doublePass: true,
-  },
-};
-
 export const FOAMS = {
   white: { id: 'white', label: 'Weißer Schaum', color: '#f8fafc', glow: '#e0f2fe', rainbow: false },
   pink: { id: 'pink', label: 'Rosa Schaum', color: '#f472b6', glow: '#fbcfe8', rainbow: false },
@@ -285,22 +246,14 @@ export const HALL_THEMES = {
   neon: { id: 'neon', label: 'Neon-Abend', swatch: '#6366f1', melody: 'neon' },
 };
 
-const HALL_THEME_ORDER = Object.keys(HALL_THEMES);
+export const HALL_THEME_ORDER = Object.keys(HALL_THEMES);
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, Number.isFinite(val) ? val : min));
 }
 
-function clamp01(val) {
-  return clamp(Number(val) || 0, 0, 1);
-}
-
 function approach(value, target, step) {
   return value < target ? Math.min(target, value + step) : Math.max(target, value - step);
-}
-
-function effectiveIntensity(intensity) {
-  return MIN_INTENSITY + clamp01(intensity) * (1 - MIN_INTENSITY);
 }
 
 /** Liefert die normierte Fahrzeughöhe (ca. 0.25..1.0) für Position u in [0..1] (0 = Heck, 1 = Front). */
@@ -330,108 +283,106 @@ export function sampleVehicleContour(vehicle, u) {
   return 0.5;
 }
 
-function shuffleIds(ids, rng) {
-  const arr = [...ids];
-  for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.max(0, Math.min(0.999999, rng())) * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+export function createDirtyVehicleState(vehicleId) {
+  const vehicle = VEHICLE_MAP[vehicleId] || VEHICLES[0];
+  const zones = [];
+  for (let i = 0; i < ZONE_COUNT; i += 1) {
+    zones.push({ dust: 1, foam: 0, wetness: 0, wax: 0 });
   }
-  return arr;
+  const stainLevels = vehicle.stains.map(() => 1);
+  return {
+    vehicleId: vehicle.id,
+    zones,
+    stainLevels,
+    wheelDirt: [1, 1],
+  };
 }
 
-/** Wählt 6 Fahrzeuge pro Runde aus, möglichst mit mindestens 2 neuen gegenüber der Vorrunde. */
-export function pickGarage(rng = Math.random, previous = []) {
-  const allIds = VEHICLES.map((v) => v.id);
-  const prevSet = new Set(Array.isArray(previous) ? previous : []);
-  if (!prevSet.size) return shuffleIds(allIds, rng).slice(0, GARAGE_SIZE);
-
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const candidate = shuffleIds(allIds, rng).slice(0, GARAGE_SIZE);
-    const newCount = candidate.filter((id) => !prevSet.has(id)).length;
-    if (newCount >= 2) return candidate;
-  }
-
-  const fresh = shuffleIds(allIds.filter((id) => !prevSet.has(id)), rng);
-  const old = shuffleIds(allIds.filter((id) => prevSet.has(id)), rng);
-  return shuffleIds([...fresh.slice(0, Math.min(4, fresh.length)), ...old].slice(0, GARAGE_SIZE), rng);
+function createEmptyTools() {
+  return {
+    water: false,
+    foam: false,
+    brush: false,
+    wheelBrush: false,
+    underbody: false,
+    dryer: false,
+  };
 }
 
 export function createCarwashState(options = {}) {
-  const customGarage = Array.isArray(options.garage)
-    ? [...new Set(options.garage.filter((id) => VEHICLE_MAP[id]))].slice(0, GARAGE_SIZE)
-    : null;
-  const garage = customGarage && customGarage.length === GARAGE_SIZE
-    ? customGarage
-    : pickGarage(options.rng || Math.random, options.previousGarage || []);
+  const startId = VEHICLE_MAP[options.vehicleId] ? options.vehicleId : 'fire-truck';
+  const dirty = createDirtyVehicleState(startId);
   const hallTheme = HALL_THEMES[options.hallTheme] ? options.hallTheme : 'day';
   const view = options.view === 'inside' ? 'inside' : 'outside';
 
   return {
-    phase: 'choose',
-    garage,
-    vehicleId: null,
-    view,
-    hallTheme,
-    lightShow: options.lightShow !== false,
-    program: 'standard',
-    foamColor: 'rainbow',
-    paused: false,
-    intensity: 0.55,
-    carX: -0.65,
-    exiting: false,
-    doorOpen: 0,
-    trafficLight: 'red',
-    portalU: 1.04,
+    vehicleId: dirty.vehicleId,
+    pendingVehicleId: null,
+    carState: 'parked',
+    carX: 0.5,
+    zones: dirty.zones,
+    stainLevels: dirty.stainLevels,
+    wheelDirt: dirty.wheelDirt,
+    portalU: 1.02,
     portalDir: -1,
+    portalMoveDir: 0,
+    portalAutoSweep: false,
+    tools: createEmptyTools(),
+    brushDeploy: 0,
     brushRpm: 0,
     wheelBrushExtend: 0,
-    phaseProgress: 0,
-    dirtDust: 1,
-    dirtStains: 1,
-    wheelDirt: 1,
-    foamCoverage: 0,
-    wetness: 0,
-    waxShine: 0,
+    dryerDeploy: 0,
+    doorOpen: 0,
+    doorTarget: 0,
+    trafficLight: 'stop',
+    foamColor: FOAMS[options.foamColor] ? options.foamColor : 'rainbow',
+    hallTheme,
+    lightShow: options.lightShow !== false,
+    view,
+    garageOpen: false,
+    celebratedClean: false,
+    sparkleTimer: 0,
     hornFlash: 0,
     beaconTimer: 0,
     wiperActive: false,
     wiperPhase: 0,
-    extraFoamPulse: 0,
-    spraySpot: null,
     time: 0,
   };
 }
 
-/** Findet die nächste Station des gewählten Programms (auch wenn current nicht darin liegt). */
-function nextStationAfter(program, current) {
-  const stations = program.stations;
-  const idx = stations.indexOf(current);
-  if (idx !== -1) {
-    return idx >= stations.length - 1 ? 'done' : stations[idx + 1];
-  }
-  const orderIdx = WASH_STATIONS.indexOf(current);
-  if (orderIdx === -1) return 'done';
-  for (let i = orderIdx + 1; i < WASH_STATIONS.length; i += 1) {
-    if (stations.includes(WASH_STATIONS[i])) return WASH_STATIONS[i];
-  }
-  return 'done';
+export function computeCleanMetrics(state) {
+  const zones = Array.isArray(state?.zones) && state.zones.length ? state.zones : [];
+  const stains = Array.isArray(state?.stainLevels) ? state.stainLevels : [];
+  const wheels = Array.isArray(state?.wheelDirt) ? state.wheelDirt : [0, 0];
+
+  const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
+  const dustAvg = avg(zones.map((z) => z.dust));
+  const foamAvg = avg(zones.map((z) => z.foam));
+  const wetAvg = avg(zones.map((z) => z.wetness));
+  const waxAvg = avg(zones.map((z) => z.wax));
+  const stainAvg = avg(stains);
+  const wheelAvg = avg(wheels);
+
+  const cleanliness = clamp(1 - (dustAvg * 0.3 + stainAvg * 0.35 + wheelAvg * 0.2 + foamAvg * 0.1 + wetAvg * 0.05), 0, 1);
+  const isSparklingClean =
+    dustAvg < 0.08 &&
+    stainAvg < 0.08 &&
+    wheelAvg < 0.08 &&
+    foamAvg < 0.08 &&
+    wetAvg < 0.12;
+
+  return { dustAvg, stainAvg, wheelAvg, foamAvg, wetAvg, waxAvg, cleanliness, isSparklingClean };
 }
 
-function isWashPhase(phase) {
-  return WASH_STATIONS.includes(phase);
-}
-
-function movePortalSmooth(state, speed, step) {
-  let u = state.portalU + state.portalDir * speed * step;
-  let dir = state.portalDir;
-  if (u >= PORTAL_MAX_U) {
-    u = PORTAL_MAX_U;
-    dir = -1;
-  } else if (u <= PORTAL_MIN_U) {
-    u = PORTAL_MIN_U;
-    dir = 1;
-  }
-  return { portalU: u, portalDir: dir };
+/** Liefert ein kompaktes Diagnose-Tag für den aktuellen Zustand. */
+export function describeCarwashPhase(state) {
+  if (!state) return 'idle';
+  if (state.carState === 'exiting') return 'exiting';
+  if (state.carState === 'entering') return 'entering';
+  const active = TOOL_IDS.filter((id) => state.tools?.[id]);
+  if (active.length) return active.join('+');
+  if (state.celebratedClean) return 'clean';
+  return 'manual';
 }
 
 const reject = (state) => ({ ok: false, state });
@@ -441,119 +392,143 @@ const accept = (state, patch, event = null) => ({
   ...(event ? { event } : {}),
 });
 
+function startVehicleSwap(state, targetId) {
+  if (!VEHICLE_MAP[targetId]) return reject(state);
+  return accept(
+    state,
+    {
+      garageOpen: false,
+      pendingVehicleId: targetId,
+      carState: 'exiting',
+      doorTarget: 1,
+      trafficLight: 'green',
+      portalAutoSweep: false,
+      portalMoveDir: 0,
+      tools: createEmptyTools(),
+      celebratedClean: false,
+      sparkleTimer: 0,
+    },
+    'door'
+  );
+}
+
 export function carwashAction(state, action) {
   if (!state || !action || typeof action !== 'object') return reject(state);
 
   switch (action.type) {
-    case 'selectVehicle': {
-      if (state.phase !== 'choose') return reject(state);
-      if (!state.garage.includes(action.id) || !VEHICLE_MAP[action.id]) return reject(state);
-      return accept(
-        state,
-        {
-          vehicleId: action.id,
-          phase: 'enter',
-          trafficLight: 'green',
-          carX: -0.45,
-          exiting: false,
-          doorOpen: 0.25,
-          portalU: 1.04,
-          portalDir: -1,
-          phaseProgress: 0,
-          dirtDust: 1,
-          dirtStains: 1,
-          wheelDirt: 1,
-          foamCoverage: 0,
-          wetness: 0,
-          waxShine: 0,
-          paused: false,
-          beaconTimer: 0,
-          hornFlash: 0,
-          spraySpot: null,
-        },
-        'door'
-      );
+    case 'toggleTool': {
+      if (!TOOL_IDS.includes(action.tool)) return reject(state);
+      const nextVal = !state.tools[action.tool];
+      return accept(state, { tools: { ...state.tools, [action.tool]: nextVal } }, 'tool');
     }
 
-    case 'driveInBoost': {
-      if (state.phase !== 'enter') return reject(state);
-      const carX = Math.min(0.5, state.carX + 0.14);
-      const reached = carX >= 0.499;
-      return accept(
-        state,
-        {
-          carX: reached ? 0.5 : carX,
-          trafficLight: reached ? 'stop' : carX >= 0.35 ? 'amber' : 'green',
-          phase: reached ? 'program' : 'enter',
-        },
-        reached ? 'traffic_stop' : null
-      );
+    case 'setTool': {
+      if (!TOOL_IDS.includes(action.tool)) return reject(state);
+      return accept(state, { tools: { ...state.tools, [action.tool]: Boolean(action.value) } }, 'tool');
     }
 
-    case 'setProgram': {
-      if (!PROGRAMS[action.id]) return reject(state);
-      if (state.phase !== 'program' && !isWashPhase(state.phase)) return reject(state);
-      return accept(state, { program: action.id });
+    case 'allToolsOff': {
+      return accept(state, {
+        tools: createEmptyTools(),
+        portalAutoSweep: false,
+        portalMoveDir: 0,
+      }, 'tool');
+    }
+
+    case 'setPortalMove': {
+      const dir = action.dir < 0 ? -1 : action.dir > 0 ? 1 : 0;
+      const patch = { portalMoveDir: dir };
+      if (dir !== 0) patch.portalAutoSweep = false;
+      return accept(state, patch);
+    }
+
+    case 'setPortalU': {
+      const u = clamp(Number(action.u), PORTAL_MIN_U, PORTAL_MAX_U);
+      return accept(state, {
+        portalU: u,
+        portalAutoSweep: false,
+        portalMoveDir: 0,
+      });
+    }
+
+    case 'toggleAutoSweep': {
+      const nextAuto = !state.portalAutoSweep;
+      return accept(state, {
+        portalAutoSweep: nextAuto,
+        portalMoveDir: 0,
+        portalDir: state.portalU > 0.5 ? -1 : 1,
+      }, 'tool');
     }
 
     case 'setFoam': {
       if (!FOAMS[action.id]) return reject(state);
-      return accept(state, { foamColor: action.id });
+      return accept(state, { foamColor: action.id }, 'foam');
     }
 
-    case 'startWash': {
-      if (state.phase !== 'program') return reject(state);
-      const prog = PROGRAMS[state.program] || PROGRAMS.standard;
-      const first = prog.stations[0] || 'prewash';
-      return accept(
-        state,
-        {
-          phase: first,
-          phaseProgress: 0,
-          portalDir: state.portalU > 0.5 ? -1 : 1,
-          paused: false,
-          trafficLight: 'stop',
-          exiting: false,
-        },
-        'start'
-      );
+    case 'cycleFoamColor': {
+      const idx = FOAM_ORDER.indexOf(state.foamColor);
+      const next = FOAM_ORDER[(idx + 1) % FOAM_ORDER.length];
+      return accept(state, { foamColor: next }, 'foam');
     }
 
-    case 'jumpStation': {
-      const prog = PROGRAMS[state.program] || PROGRAMS.standard;
-      if (!WASH_STATIONS.includes(action.station) || !prog.stations.includes(action.station)) {
-        return reject(state);
+    case 'toggleDoor': {
+      const nextDoor = state.doorTarget > 0.5 ? 0 : 1;
+      return accept(state, { doorTarget: nextDoor }, 'door');
+    }
+
+    case 'toggleGarage': {
+      return accept(state, { garageOpen: !state.garageOpen }, 'tool');
+    }
+
+    case 'closeGarage': {
+      return accept(state, { garageOpen: false });
+    }
+
+    case 'selectVehicle': {
+      if (!VEHICLE_MAP[action.id]) return reject(state);
+      if (action.immediate) {
+        const dirty = createDirtyVehicleState(action.id);
+        return accept(
+          state,
+          {
+            vehicleId: dirty.vehicleId,
+            pendingVehicleId: null,
+            carState: 'parked',
+            carX: 0.5,
+            zones: dirty.zones,
+            stainLevels: dirty.stainLevels,
+            wheelDirt: dirty.wheelDirt,
+            garageOpen: false,
+            doorTarget: 0,
+            trafficLight: 'stop',
+            celebratedClean: false,
+            sparkleTimer: 0,
+            tools: createEmptyTools(),
+            portalAutoSweep: false,
+            portalMoveDir: 0,
+          },
+          'door'
+        );
       }
-      if (!isWashPhase(state.phase) && !(state.phase === 'done' && !state.exiting)) {
-        return reject(state);
-      }
-      const patch = {
-        phase: action.station,
-        phaseProgress: 0,
-        paused: false,
-        exiting: false,
+      return startVehicleSwap(state, action.id);
+    }
+
+    case 'nextVehicle': {
+      const idx = VEHICLES.findIndex((v) => v.id === state.vehicleId);
+      const next = VEHICLES[(idx + 1) % VEHICLES.length];
+      return startVehicleSwap(state, next.id);
+    }
+
+    case 'makeDirty': {
+      const dirty = createDirtyVehicleState(state.vehicleId);
+      return accept(state, {
+        zones: dirty.zones,
+        stainLevels: dirty.stainLevels,
+        wheelDirt: dirty.wheelDirt,
+        celebratedClean: false,
+        sparkleTimer: 0,
         trafficLight: 'stop',
-        portalDir: state.portalU > 0.5 ? -1 : 1,
-      };
-      if (action.station === 'foam') {
-        patch.foamCoverage = Math.min(1, Math.max(state.foamCoverage, 0.25));
-      } else if (action.station === 'brush') {
-        patch.foamCoverage = Math.max(state.foamCoverage, 0.45);
-      } else if (action.station === 'rinse') {
-        patch.wetness = Math.max(state.wetness, 0.4);
-      } else if (action.station === 'dry') {
-        patch.wetness = Math.max(state.wetness, 0.55);
-      }
-      return accept(state, patch, 'jump');
-    }
-
-    case 'setIntensity': {
-      return accept(state, { intensity: clamp01(action.value) });
-    }
-
-    case 'togglePause': {
-      if (!isWashPhase(state.phase)) return reject(state);
-      return accept(state, { paused: !state.paused });
+      }, 'foam');
     }
 
     case 'toggleView': {
@@ -561,44 +536,21 @@ export function carwashAction(state, action) {
     }
 
     case 'toggleLightShow': {
-      return accept(state, { lightShow: !state.lightShow });
+      return accept(state, { lightShow: !state.lightShow }, 'tool');
     }
 
     case 'setHallTheme': {
       if (!HALL_THEMES[action.id]) return reject(state);
-      return accept(state, { hallTheme: action.id });
+      return accept(state, { hallTheme: action.id }, 'tool');
     }
 
     case 'cycleHallTheme': {
       const idx = HALL_THEME_ORDER.indexOf(state.hallTheme);
       const next = HALL_THEME_ORDER[(idx + 1) % HALL_THEME_ORDER.length];
-      return accept(state, { hallTheme: next });
-    }
-
-    case 'sprayAt': {
-      if (state.phase !== 'prewash') return reject(state);
-      const u = clamp01(action.u);
-      return accept(state, {
-        dirtDust: Math.max(0, state.dirtDust - 0.06),
-        wetness: Math.min(1, state.wetness + 0.04),
-        spraySpot: { u, ttl: 0.35 },
-      });
-    }
-
-    case 'extraFoam': {
-      if (!['prewash', 'foam', 'brush'].includes(state.phase)) return reject(state);
-      return accept(
-        state,
-        {
-          foamCoverage: Math.min(1, state.foamCoverage + 0.22),
-          extraFoamPulse: 0.6,
-        },
-        'foam'
-      );
+      return accept(state, { hallTheme: next }, 'tool');
     }
 
     case 'triggerHorn': {
-      if (!state.vehicleId) return reject(state);
       const vehicle = VEHICLE_MAP[state.vehicleId];
       return accept(
         state,
@@ -611,62 +563,23 @@ export function carwashAction(state, action) {
     }
 
     case 'triggerWiper': {
-      if (!state.vehicleId) return reject(state);
+      const zones = state.zones.map((z, i) => {
+        if (i < 5 || i > 8) return z;
+        return {
+          ...z,
+          wetness: Math.max(0, z.wetness - 0.25),
+          foam: Math.max(0, z.foam - 0.22),
+        };
+      });
       return accept(
         state,
         {
           wiperActive: true,
           wiperPhase: 0,
-          wetness: state.phase === 'dry' ? Math.max(0, state.wetness - 0.14) : Math.max(0, state.wetness - 0.06),
-          foamCoverage: state.phase === 'foam' ? Math.max(0.25, state.foamCoverage - 0.10) : state.foamCoverage,
+          zones,
         },
         'wiper'
       );
-    }
-
-    case 'repeatWash': {
-      if (state.phase !== 'done' || state.exiting) return reject(state);
-      return accept(
-        state,
-        {
-          phase: 'program',
-          carX: 0.5,
-          exiting: false,
-          trafficLight: 'stop',
-          doorOpen: 0,
-          portalU: 1.04,
-          portalDir: -1,
-          phaseProgress: 0,
-          brushRpm: 0,
-          wheelBrushExtend: 0,
-          dirtDust: 0.72,
-          dirtStains: 0.72,
-          wheelDirt: 0.65,
-          foamCoverage: 0,
-          wetness: 0,
-          waxShine: 0,
-          paused: false,
-        },
-        'repeat'
-      );
-    }
-
-    case 'driveOut': {
-      if (state.phase !== 'done' || state.exiting) return reject(state);
-      return accept(state, { exiting: true, trafficLight: 'green' }, 'door');
-    }
-
-    case 'reset': {
-      return {
-        ok: true,
-        state: createCarwashState({
-          hallTheme: state.hallTheme,
-          lightShow: state.lightShow,
-          view: state.view,
-          previousGarage: state.garage,
-          rng: action.rng,
-        }),
-      };
     }
 
     default:
@@ -674,7 +587,7 @@ export function carwashAction(state, action) {
   }
 }
 
-export function tickCarwash(state, dt, rng = Math.random) {
+export function tickCarwash(state, dt) {
   const step = clamp(Number(dt) || 0, 0, 0.1);
   if (step <= 0) return state;
 
@@ -683,13 +596,8 @@ export function tickCarwash(state, dt, rng = Math.random) {
     time: state.time + step,
     hornFlash: Math.max(0, state.hornFlash - step),
     beaconTimer: Math.max(0, state.beaconTimer - step),
-    extraFoamPulse: Math.max(0, state.extraFoamPulse - step),
+    sparkleTimer: Math.max(0, state.sparkleTimer - step),
   };
-
-  if (next.spraySpot) {
-    const ttl = next.spraySpot.ttl - step;
-    next.spraySpot = ttl > 0 ? { u: next.spraySpot.u, ttl } : null;
-  }
 
   if (next.wiperActive) {
     next.wiperPhase += step * 2.1;
@@ -699,188 +607,153 @@ export function tickCarwash(state, dt, rng = Math.random) {
     }
   }
 
-  if (next.paused && isWashPhase(next.phase)) {
-    next.brushRpm = approach(next.brushRpm, 0, step * 400);
-    return next;
-  }
+  // Rolltor bewegt sich immer weich Richtung doorTarget
+  next.doorOpen = approach(next.doorOpen, next.doorTarget, step * 1.8);
 
-  const prog = PROGRAMS[next.program] || PROGRAMS.standard;
-  const effInt = effectiveIntensity(next.intensity);
-  const speedMul = 0.65 + effInt * 0.85;
-  const vehicle = next.vehicleId ? VEHICLE_MAP[next.vehicleId] : null;
-  const wheelPos = vehicle ? vehicle.wheelPositions : [0.22, 0.78];
-
-  if (next.phase === 'choose') {
-    next.doorOpen = approach(next.doorOpen, 0, step * 1.4);
-    next.brushRpm = approach(next.brushRpm, 0, step * 350);
-    next.wheelBrushExtend = approach(next.wheelBrushExtend, 0, step * 2.8);
-    next.portalU = approach(next.portalU, 1.04, step * 0.55);
-    return next;
-  }
-
-  if (next.phase === 'enter') {
-    next.doorOpen = approach(next.doorOpen, 1, step * 1.6);
-    next.carX = Math.min(0.5, next.carX + step * 0.48);
-    next.portalU = approach(next.portalU, 1.04, step * 0.55);
+  // Fahrzeugwechsel: erst sauber vorwärts ausfahren, dann neues schmutziges Auto einfahren
+  if (next.carState === 'exiting') {
+    next.doorTarget = 1;
+    next.trafficLight = 'green';
+    next.carX += step * 0.85;
+    if (next.carX >= 1.65) {
+      const nextId = next.pendingVehicleId || VEHICLES[0].id;
+      const dirty = createDirtyVehicleState(nextId);
+      next.vehicleId = dirty.vehicleId;
+      next.pendingVehicleId = null;
+      next.zones = dirty.zones;
+      next.stainLevels = dirty.stainLevels;
+      next.wheelDirt = dirty.wheelDirt;
+      next.carX = -0.55;
+      next.carState = 'entering';
+      next.celebratedClean = false;
+      next.sparkleTimer = 0;
+    }
+  } else if (next.carState === 'entering') {
+    next.doorTarget = 1;
+    next.carX = Math.min(0.5, next.carX + step * 0.72);
     if (next.carX >= 0.499) {
       next.carX = 0.5;
+      next.carState = 'parked';
       next.trafficLight = 'stop';
-      next.phase = 'program';
+      next.doorTarget = 0;
     } else if (next.carX >= 0.35) {
       next.trafficLight = 'amber';
     } else {
       next.trafficLight = 'green';
     }
-    return next;
   }
 
-  if (next.phase === 'program') {
-    next.doorOpen = approach(next.doorOpen, 0, step * 1.4);
-    next.trafficLight = 'stop';
-    next.brushRpm = approach(next.brushRpm, 0, step * 300);
-    next.wheelBrushExtend = approach(next.wheelBrushExtend, 0, step * 3);
-    next.portalU = approach(next.portalU, 1.04, step * 0.55);
-    return next;
-  }
-
-  // In allen aktiven Waschphasen das Rolltor schließen (auch nach jumpStation aus 'done')
-  if (isWashPhase(next.phase)) {
-    next.doorOpen = approach(next.doorOpen, 0, step * 1.6);
-  }
-
-  if (next.phase === 'prewash') {
-    const dur = prog.durations.prewash || 5;
-    next.phaseProgress = Math.min(1, next.phaseProgress + (step * speedMul) / dur);
-    Object.assign(next, movePortalSmooth(next, (1.12 / dur) * speedMul, step));
-    next.brushRpm = approach(next.brushRpm, 0, step * 280);
-    next.wheelBrushExtend = approach(next.wheelBrushExtend, 0, step * 3);
-    next.dirtDust = Math.min(next.dirtDust, Math.max(0, 1 - next.phaseProgress * 1.05));
-    next.wetness = Math.max(next.wetness, Math.min(0.55, next.phaseProgress * 0.65));
-
-    if (next.phaseProgress >= 1) {
-      next.dirtDust = 0;
-      next.phase = nextStationAfter(prog, 'prewash');
-      next.phaseProgress = 0;
-      next.portalDir = next.portalU > 0.5 ? -1 : 1;
+  // Portal-Steuerung: entweder direkte Taste (portalMoveDir) oder optionaler Pendel-Motor
+  if (next.portalMoveDir !== 0) {
+    next.portalU = clamp(next.portalU + 0.62 * step * next.portalMoveDir, PORTAL_MIN_U, PORTAL_MAX_U);
+  } else if (next.portalAutoSweep) {
+    let u = next.portalU + 0.42 * step * next.portalDir;
+    let dir = next.portalDir;
+    if (u >= PORTAL_MAX_U) {
+      u = PORTAL_MAX_U;
+      dir = -1;
+    } else if (u <= PORTAL_MIN_U) {
+      u = PORTAL_MIN_U;
+      dir = 1;
     }
-    return next;
+    next.portalU = u;
+    next.portalDir = dir;
   }
 
-  if (next.phase === 'foam') {
-    const dur = prog.durations.foam || 5.5;
-    next.phaseProgress = Math.min(1, next.phaseProgress + (step * speedMul) / dur);
-    Object.assign(next, movePortalSmooth(next, (1.12 / dur) * speedMul, step));
-    next.brushRpm = approach(next.brushRpm, 0, step * 280);
-    next.wheelBrushExtend = approach(next.wheelBrushExtend, 0, step * 3);
-    next.foamCoverage = Math.max(next.foamCoverage, Math.min(1, next.phaseProgress * 1.15));
-    next.dirtStains = Math.min(next.dirtStains, 1 - next.phaseProgress * 0.22);
+  // Sanfte Mechanik-Bewegungen für Bürsten & Trockner
+  const tools = next.tools;
+  next.brushDeploy = approach(next.brushDeploy, tools.brush ? 1 : 0, step * 3.8);
+  next.brushRpm = approach(next.brushRpm, tools.brush || tools.wheelBrush ? 260 : 0, step * 420);
+  next.wheelBrushExtend = approach(next.wheelBrushExtend, tools.wheelBrush ? 1 : 0, step * 4.2);
+  next.dryerDeploy = approach(next.dryerDeploy, tools.dryer ? 1 : 0, step * 3.8);
 
-    if (next.phaseProgress >= 1) {
-      next.foamCoverage = 1;
-      next.phase = nextStationAfter(prog, 'foam');
-      next.phaseProgress = 0;
-      next.portalDir = next.portalU > 0.5 ? -1 : 1;
-    }
-    return next;
-  }
+  // Räumliche Waschwirkung nur, wenn das Fahrzeug in der Halle parkt
+  if (next.carState === 'parked') {
+    const vehicle = VEHICLE_MAP[next.vehicleId] || VEHICLES[0];
+    const zones = next.zones.map((z, i) => {
+      const zu = (i + 0.5) / ZONE_COUNT;
+      const dist = Math.abs(next.portalU - zu);
+      const hit = dist < 0.19 ? 1 - dist / 0.19 : 0;
 
-  if (next.phase === 'brush') {
-    const dur = prog.durations.brush || 8;
-    const passes = prog.doublePass ? 2.0 : 1.5;
-    next.phaseProgress = Math.min(1, next.phaseProgress + (step * speedMul) / dur);
-    Object.assign(next, movePortalSmooth(next, ((passes * 1.12) / dur) * speedMul, step));
+      let { dust, foam, wetness, wax } = z;
 
-    const targetRpm = 120 + effInt * 280;
-    next.brushRpm = approach(next.brushRpm, targetRpm, step * 380);
-
-    // Exakte Prüfung in fahrzeugnormierter Koordinate u (unabhängig von Bildschirmbreite!)
-    const nearWheel = wheelPos.some((wu) => Math.abs(next.portalU - wu) < 0.16);
-    next.wheelBrushExtend = approach(next.wheelBrushExtend, nearWheel ? 1 : 0, step * 4.5);
-
-    next.dirtDust = Math.min(next.dirtDust, Math.max(0, 0.35 * (1 - next.phaseProgress)));
-    next.dirtStains = Math.min(next.dirtStains, Math.max(0, 0.78 * (1 - next.phaseProgress * 1.08)));
-    next.wheelDirt = Math.min(
-      next.wheelDirt,
-      Math.max(0, 1 - next.phaseProgress * (nearWheel ? 1.28 : 1.06))
-    );
-    const foamTarget = Math.max(0.28, 1 - next.phaseProgress * 0.68);
-    next.foamCoverage = approach(next.foamCoverage, foamTarget, step * 0.45);
-
-    if (next.phaseProgress >= 1) {
-      next.dirtStains = 0;
-      next.wheelDirt = 0;
-      next.dirtDust = 0;
-      next.phase = nextStationAfter(prog, 'brush');
-      next.phaseProgress = 0;
-      next.portalDir = next.portalU > 0.5 ? -1 : 1;
-    }
-    return next;
-  }
-
-  if (next.phase === 'rinse') {
-    const dur = prog.durations.rinse || 5;
-    next.phaseProgress = Math.min(1, next.phaseProgress + (step * speedMul) / dur);
-    Object.assign(next, movePortalSmooth(next, (1.12 / dur) * speedMul, step));
-    next.brushRpm = approach(next.brushRpm, 0, step * 380);
-    next.wheelBrushExtend = approach(next.wheelBrushExtend, 0, step * 3.5);
-    next.foamCoverage = approach(next.foamCoverage, 0, step * 0.85);
-    next.dirtDust = 0;
-    next.dirtStains = 0;
-    next.wheelDirt = 0;
-    next.wetness = approach(next.wetness, 0.92, step * 0.55);
-    if (prog.wax) {
-      next.waxShine = Math.min(1, next.waxShine + step * (1.25 / dur) * speedMul);
-    }
-
-    if (next.phaseProgress >= 1) {
-      next.foamCoverage = 0;
-      if (prog.wax) next.waxShine = 1;
-      next.phase = nextStationAfter(prog, 'rinse');
-      next.phaseProgress = 0;
-      next.portalDir = next.portalU > 0.5 ? -1 : 1;
-    }
-    return next;
-  }
-
-  if (next.phase === 'dry') {
-    const dur = prog.durations.dry || 5.5;
-    const drySpeed = 0.65 + effInt * 0.85;
-    next.phaseProgress = Math.min(1, next.phaseProgress + (step * drySpeed) / dur);
-    Object.assign(next, movePortalSmooth(next, (1.12 / dur) * drySpeed, step));
-    next.brushRpm = approach(next.brushRpm, 0, step * 350);
-    next.wheelBrushExtend = approach(next.wheelBrushExtend, 0, step * 3.5);
-    next.foamCoverage = approach(next.foamCoverage, 0, step * 0.9);
-    next.wetness = Math.max(0, 0.92 * (1 - next.phaseProgress * 1.06));
-
-    if (next.phaseProgress >= 1) {
-      next.wetness = 0;
-      next.foamCoverage = 0;
-      next.phase = 'done';
-      next.phaseProgress = 1;
-      next.trafficLight = 'green';
-    }
-    return next;
-  }
-
-  if (next.phase === 'done') {
-    next.doorOpen = approach(next.doorOpen, 1, step * 1.5);
-    next.trafficLight = 'green';
-    next.brushRpm = approach(next.brushRpm, 0, step * 350);
-    next.wheelBrushExtend = approach(next.wheelBrushExtend, 0, step * 3.5);
-    next.portalU = approach(next.portalU, -0.06, step * 0.55);
-    if (next.exiting) {
-      next.carX += step * 0.72;
-      if (next.carX >= 1.65) {
-        return createCarwashState({
-          hallTheme: next.hallTheme,
-          lightShow: next.lightShow,
-          view: next.view,
-          previousGarage: next.garage,
-          rng,
-        });
+      if (tools.water && hit > 0) {
+        dust = Math.max(0, dust - step * 1.15 * hit);
+        foam = Math.max(0, foam - step * 1.25 * hit);
+        wetness = Math.min(1, wetness + step * 1.10 * hit);
       }
+      if (tools.foam && hit > 0) {
+        foam = Math.min(1, foam + step * 1.15 * hit);
+        dust = Math.max(0, dust - step * 0.18 * hit);
+      }
+      if (tools.brush && next.brushDeploy > 0.35 && hit > 0) {
+        dust = Math.max(0, dust - step * 0.95 * hit);
+        foam = approach(foam, Math.min(foam, 0.28), step * 0.55 * hit);
+      }
+      if (tools.underbody && i >= 1 && i <= 8) {
+        dust = Math.max(0, dust - step * 0.32);
+        wetness = Math.min(0.85, wetness + step * 0.35);
+        wax = Math.min(1, wax + step * 0.55);
+      }
+      if (tools.dryer && next.dryerDeploy > 0.35 && hit > 0) {
+        wetness = Math.max(0, wetness - step * 1.35 * hit);
+        foam = Math.max(0, foam - step * 0.45 * hit);
+      }
+
+      return { dust, foam, wetness, wax };
+    });
+
+    const stainLevels = vehicle.stains.map((st, idx) => {
+      let lv = next.stainLevels[idx] ?? 0;
+      if (lv <= 0) return 0;
+      const dist = Math.abs(next.portalU - st.u);
+      const hit = dist < 0.16 ? 1 - dist / 0.16 : 0;
+      if (hit <= 0) return lv;
+
+      const zIdx = Math.min(ZONE_COUNT - 1, Math.max(0, Math.floor(st.u * ZONE_COUNT)));
+      const foamBoost = 1 + (zones[zIdx]?.foam || 0) * 0.5;
+
+      if (tools.brush && next.brushDeploy > 0.35) {
+        lv = Math.max(0, lv - step * 1.15 * hit * foamBoost);
+      }
+      if (tools.foam) {
+        lv = Math.min(lv, Math.max(0.72, lv - step * 0.25 * hit));
+      }
+      if (tools.water) {
+        const floorTarget = lv < 0.18 ? 0 : 0.65;
+        lv = Math.min(lv, Math.max(floorTarget, lv - step * 0.42 * hit));
+      }
+      return lv < 0.03 ? 0 : lv;
+    });
+
+    const wheelDirt = [0, 1].map((wi) => {
+      let wd = next.wheelDirt[wi] ?? 0;
+      if (wd <= 0) return 0;
+      const wu = vehicle.wheelPositions[wi];
+      const dist = Math.abs(next.portalU - wu);
+      if (tools.wheelBrush && next.wheelBrushExtend > 0.35 && dist < 0.24) {
+        wd = Math.max(0, wd - step * 1.35);
+      }
+      if (tools.water && dist < 0.18) {
+        wd = Math.min(wd, Math.max(0.55, wd - step * 0.35));
+      }
+      return wd < 0.03 ? 0 : wd;
+    });
+
+    next.zones = zones;
+    next.stainLevels = stainLevels;
+    next.wheelDirt = wheelDirt;
+
+    const metrics = computeCleanMetrics(next);
+    if (metrics.isSparklingClean) {
+      next.trafficLight = 'green';
+      if (!next.celebratedClean) {
+        next.celebratedClean = true;
+        next.sparkleTimer = 4.0;
+      }
+    } else if (metrics.foamAvg > 0.45) {
+      next.celebratedClean = false;
     }
-    return next;
   }
 
   return next;

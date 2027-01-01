@@ -251,35 +251,40 @@ export function createCarwashSound({ AudioContextClass = null } = {}) {
       if (shouldBeInterior !== interior) {
         this.setInterior(shouldBeInterior);
       }
-      if (!loops || !ctx || muted || state.paused) {
+      if (!loops || !ctx || muted) {
         silenceLoops(0.08);
         return;
       }
 
-      const k = Math.max(0, Math.min(1, Number(state.intensity) || 0));
-      const p = state.phase;
+      const tools = state.tools || {};
+      const parked = state.carState === 'parked';
+      const portalMoving = state.portalMoveDir !== 0 || Boolean(state.portalAutoSweep);
 
-      const sprayAmt =
-        p === 'prewash' ? 0.11 + k * 0.08 : p === 'rinse' ? 0.13 + k * 0.07 : 0;
-      const foamAmt =
-        p === 'foam' ? 0.12 + k * 0.06 : state.extraFoamPulse > 0.05 ? 0.09 : 0;
-      const brushAmt = p === 'brush' ? 0.085 + k * 0.05 : 0;
-      const dryerAmt = p === 'dry' ? 0.14 + k * 0.13 : 0;
+      const sprayAmt = parked ? (tools.water ? 0.14 : 0) + (tools.underbody ? 0.09 : 0) : 0;
+      const foamAmt = parked && tools.foam ? 0.14 : 0;
+      const bristleAmt = (tools.brush ? 0.095 : 0) + (tools.wheelBrush ? 0.06 : 0);
+      const motorAmt =
+        (tools.brush ? 0.055 : 0) + (tools.wheelBrush ? 0.04 : 0) + (portalMoving ? 0.025 : 0);
+      const dryerAmt = tools.dryer ? 0.21 : 0;
 
-      setTarget(loops.spray.gain.gain, sprayAmt, 0.12);
-      setTarget(loops.spray.filter.frequency, p === 'rinse' ? 1900 + k * 450 : 2250 + k * 550, 0.12);
+      setTarget(loops.spray.gain.gain, sprayAmt, 0.10);
+      setTarget(loops.spray.filter.frequency, tools.underbody && !tools.water ? 1650 : 2300, 0.12);
 
-      setTarget(loops.foam.gain.gain, foamAmt, 0.14);
+      setTarget(loops.foam.gain.gain, foamAmt, 0.12);
       setTarget(loops.foam.filter.frequency, 720 + Math.sin(state.time * 3.1) * 140, 0.15);
 
-      setTarget(loops.bristle.gain.gain, brushAmt * 0.9, 0.12);
-      setTarget(loops.brushMotor.gain.gain, brushAmt * 0.55, 0.12);
-      setTarget(loops.brushMotor.osc.frequency, 65 + k * 80, 0.12);
+      setTarget(loops.bristle.gain.gain, bristleAmt, 0.10);
+      setTarget(loops.brushMotor.gain.gain, motorAmt, 0.10);
+      setTarget(
+        loops.brushMotor.osc.frequency,
+        tools.wheelBrush && !tools.brush ? 135 : tools.brush ? 92 : 68,
+        0.12
+      );
 
-      setTarget(loops.dryerNoise.gain.gain, dryerAmt, 0.14);
-      setTarget(loops.dryerNoise.filter.frequency, 350 + k * 1250, 0.12);
-      setTarget(loops.dryerHum.gain.gain, dryerAmt * 0.25, 0.14);
-      setTarget(loops.dryerHum.osc.frequency, 110 + k * 90, 0.14);
+      setTarget(loops.dryerNoise.gain.gain, dryerAmt, 0.12);
+      setTarget(loops.dryerNoise.filter.frequency, 960, 0.12);
+      setTarget(loops.dryerHum.gain.gain, dryerAmt * 0.24, 0.12);
+      setTarget(loops.dryerHum.osc.frequency, 155, 0.12);
     },
 
     stopAll() {

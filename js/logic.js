@@ -204,3 +204,30 @@ export function resolveOverlayResume(prevResume, { anyOtherOpen, started, isPaus
   if (anyOtherOpen) return Boolean(prevResume);
   return Boolean(started && !isPausedByUser);
 }
+
+export const SW_RELOAD_GUARD_KEY = 'shorts_player_sw_reload_at_v1';
+export const SW_UPDATE_INTERVAL_MS = 90000;
+export const SW_RELOAD_COOLDOWN_MS = 60000;
+
+/**
+ * Entscheidet, ob ein bereitstehendes App-Update leise per Reload aktiviert werden darf.
+ * Unterbricht niemals aktive Spiele, Hub, Album, Elternbereich oder Rechen-Schranke
+ * und verhindert Reload-Schleifen über einen Cooldown.
+ */
+export function shouldAutoReloadForUpdate({
+  updateReady = false,
+  hasOverlayOpen = false,
+  parentOpen = false,
+  gateOpen = false,
+  lastReloadAt = 0,
+  nowMs = Date.now(),
+  cooldownMs = SW_RELOAD_COOLDOWN_MS,
+} = {}) {
+  if (!updateReady) return false;
+  if (hasOverlayOpen || parentOpen || gateOpen) return false;
+  const last = Number(lastReloadAt);
+  if (Number.isFinite(last) && last > 0 && nowMs - last < cooldownMs) {
+    return false;
+  }
+  return true;
+}

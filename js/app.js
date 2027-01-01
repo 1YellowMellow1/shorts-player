@@ -1,10 +1,13 @@
 import { CATEGORIES, CATEGORY_MAP, DEFAULT_CLIPS } from './clips.js';
 import {
+  SW_RELOAD_GUARD_KEY,
+  SW_UPDATE_INTERVAL_MS,
   clampVolume,
   extractYouTubeId,
   filterClipsByCategory,
   resolveOverlayResume,
   sanitizeCustomClips,
+  shouldAutoReloadForUpdate,
   stripEmojis,
 } from './logic.js';
 import { createWashGame } from './game.js';
@@ -864,6 +867,7 @@ function openGate() {
 
 function closeGate(resumeVideo = true) {
   el.gateOverlay.classList.add('hidden');
+  if (tryApplyPendingUpdate()) return;
   if (resumeVideo && started && !isPausedByUser && playerReady && player) {
     try {
       player.playVideo();
@@ -924,6 +928,7 @@ function closeParentModal() {
   resetDiagClearConfirm();
   revokeParentAlbumUrls();
   el.parentModal.classList.add('hidden');
+  if (tryApplyPendingUpdate()) return;
   rebuildPlaylist(false);
   const clip = getCurrentClip();
   if (!started) {
@@ -1383,6 +1388,7 @@ const gamesHubOverlay = document.getElementById('games-hub-overlay');
 
 function maybeResumeVideoAfterOverlay() {
   if (switchingBetweenOverlays || isAnyGameOpen()) return;
+  if (tryApplyPendingUpdate()) return;
   if (!el.emptyOverlay.classList.contains('hidden')) return;
   if (!resumeAfterGame || !playerReady || !player) return;
   try {
@@ -1414,6 +1420,7 @@ function captureResumeBeforeOverlay(opening = null) {
 
 function openGamesHub() {
   if (gamesHubOpen) return;
+  checkForAppUpdate();
   captureResumeBeforeOverlay('hub');
   gamesHubOpen = true;
   gamesHubOverlay.classList.remove('hidden');
@@ -1890,12 +1897,86 @@ el.btnDoImport.addEventListener('click', () => {
   }
 });
 
-// Service Worker registrieren (nur für App-Shell)
+// Service Worker registrieren (nur für App-Shell) + stiller automatischer Updater
+let swReg = null;
+let swUpdateReady = false;
+let swHadController = Boolean(navigator.serviceWorker?.controller);
+
+function checkForAppUpdate() {
+  if (!swReg || navigator.onLine === false) return;
+  try {
+    swReg.update().catch(() => {});
+  } catch {
+    // Offline/Dev tolerieren
+  }
+}
+
+function tryApplyPendingUpdate() {
+  let lastReloadAt = 0;
+  try {
+    lastReloadAt = Number(sessionStorage.getItem(SW_RELOAD_GUARD_KEY) || 0);
+  } catch {
+    lastReloadAt = 0;
+  }
+  const canReload = shouldAutoReloadForUpdate({
+    updateReady: swUpdateReady,
+    hasOverlayOpen: isAnyGameOpen(),
+    parentOpen: !el.parentModal.classList.contains('hidden'),
+    gateOpen: !el.gateOverlay.classList.contains('hidden'),
+    lastReloadAt,
+    nowMs: Date.now(),
+  });
+  if (!canReload) return false;
+  swUpdateReady = false;
+  try {
+    sessionStorage.setItem(SW_RELOAD_GUARD_KEY, String(Date.now()));
+  } catch {
+    // Optional
+  }
+  try {
+    diagnostics.flushActiveSession();
+  } catch {
+    // Optional
+  }
+  window.location.reload();
+  return true;
+}
+
 if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!swHadController) {
+      swHadController = true;
+      return;
+    }
+    swUpdateReady = true;
+    tryApplyPendingUpdate();
+  });
+
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-      // Dev/HTTP-Umgebung ohne SW tolerieren
-    });
+    navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        swReg = reg;
+        checkForAppUpdate();
+      })
+      .catch(() => {
+        // Dev/HTTP-Umgebung ohne SW tolerieren
+      });
+  });
+
+  setInterval(() => {
+    if (!document.hidden) checkForAppUpdate();
+  }, SW_UPDATE_INTERVAL_MS);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      checkForAppUpdate();
+      tryApplyPendingUpdate();
+    }
+  });
+
+  window.addEventListener('online', () => {
+    checkForAppUpdate();
   });
 }
 
