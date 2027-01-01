@@ -525,7 +525,14 @@ function drawCloud(ctx, x, y, scale) {
   ctx.restore();
 }
 
-export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose }) {
+export function createWashGame({
+  root,
+  isMuted,
+  onToggleMute,
+  onOpen,
+  onClose,
+  diagnostics = null,
+}) {
   const stage = root.querySelector('#game-stage');
   const canvas = root.querySelector('#game-canvas');
   const drumBtn = root.querySelector('#game-drum');
@@ -632,12 +639,28 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
   }
 
   function dispatch(action, at) {
+    const prevPhase = state.phase;
     const result = act(state, action);
     if (!result.ok) {
+      diagnostics?.recordActionRejected('wash', { action: action.type, phase: state.phase });
       nudge();
       return false;
     }
     state = result.state;
+    diagnostics?.incrementStat('wash', 'actions');
+    diagnostics?.recordPhaseChange('wash', state.phase);
+    if (
+      state.phase !== prevPhase ||
+      ['start', 'reset', 'program', 'temperature', 'detergent', 'theme', 'closeDoor'].includes(
+        action.type
+      )
+    ) {
+      diagnostics?.recordEvent('wash', 'action', {
+        action: action.type,
+        ...(action.id ? { id: action.id } : {}),
+        phase: state.phase,
+      });
+    }
     if (action.type === 'add') {
       addItem(action.id, at);
       sound.plop();
@@ -1965,13 +1988,19 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
 
   function frame(time) {
     if (!open) return;
-    const dt = lastTime ? Math.min(0.033, (time - lastTime) / 1000) : 0.016;
+    const rawDtMs = lastTime ? time - lastTime : 0;
+    if (rawDtMs > 120 && !document.hidden) {
+      diagnostics?.recordSlowFrame('wash', Math.round(rawDtMs), { phase: state.phase });
+    }
+    const dt = lastTime ? Math.min(0.033, rawDtMs / 1000) : 0.016;
     lastTime = time;
     clock += dt;
 
     const before = state.phase;
     state = tick(state, dt);
     if (state.phase !== before) {
+      diagnostics?.recordPhaseChange('wash', state.phase);
+      diagnostics?.recordEvent('wash', 'phase', { from: before, to: state.phase });
       if (state.phase === 'done') sound.done(state.theme);
       else if (state.phase === 'rinse') sound.beep(740);
       else if (state.phase === 'spin') sound.beep(880);
@@ -2014,6 +2043,7 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
     if (open) return;
     open = true;
     onOpen?.();
+    diagnostics?.recordGameOpen('wash', { phase: state.phase, theme: state.theme });
     root.classList.remove('hidden');
     sound.resume();
     updateMuteButton();
@@ -2030,6 +2060,7 @@ export function createWashGame({ root, isMuted, onToggleMute, onOpen, onClose })
   function closeGame({ fromHistory = false } = {}) {
     if (!open) return;
     open = false;
+    diagnostics?.recordGameClose('wash', { phase: state.phase });
     cancelAnimationFrame(raf);
     sound.suspend();
     root.classList.add('hidden');

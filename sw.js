@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shorts-player-shell-v23';
+const CACHE_NAME = 'shorts-player-shell-v24';
 const APP_SHELL = [
   './',
   './index.html',
@@ -19,6 +19,7 @@ const APP_SHELL = [
   './js/album.js',
   './js/album-logic.js',
   './js/album-store.js',
+  './js/diagnostics.js',
   './games/kaboomeow/files.json',
   './manifest.webmanifest',
   './icons/icon.svg',

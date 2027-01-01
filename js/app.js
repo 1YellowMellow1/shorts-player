@@ -13,6 +13,7 @@ import { createKaboomeowGame } from './kaboomeow.js';
 import { createAlbumStore } from './album-store.js';
 import { createAlbumOverlay } from './album.js';
 import { formatBytes, formatDuration, summarizeAlbumItems } from './album-logic.js';
+import { createDiagnostics } from './diagnostics.js';
 
 const STORAGE_KEY = 'shorts_player_state_v1';
 const HOLD_DURATION_MS = 2500;
@@ -57,6 +58,9 @@ function saveState() {
 }
 
 const state = loadState();
+const diagnostics = createDiagnostics();
+let getActiveGameId = () => 'app';
+diagnostics.attachWindowHooks(window, () => getActiveGameId());
 let started = false;
 let isMuted = false;
 let isPausedByUser = false;
@@ -156,6 +160,11 @@ const el = {
   backupImport: document.getElementById('backup-import'),
   btnDoImport: document.getElementById('btn-do-import'),
   backupStatus: document.getElementById('backup-status'),
+  diagSummary: document.getElementById('diag-summary'),
+  diagExport: document.getElementById('diag-export'),
+  btnCopyDiag: document.getElementById('btn-copy-diag'),
+  btnClearDiag: document.getElementById('btn-clear-diag'),
+  diagStatus: document.getElementById('diag-status'),
 };
 
 function getAllClips() {
@@ -897,8 +906,10 @@ function openParentModal() {
   clipIdBeforeParent = getCurrentClip()?.id || null;
   pausePlayerSafely();
   resetAlbumClearConfirm();
+  resetDiagClearConfirm();
   renderManageList();
   refreshExportText();
+  refreshDiagPanel();
   const activeTab = document.querySelector('.tab-btn.active')?.dataset.tab;
   if (activeTab === 'album') {
     renderAlbumManageTab();
@@ -909,6 +920,7 @@ function openParentModal() {
 function closeParentModal() {
   albumManageRenderSeq += 1;
   resetAlbumClearConfirm();
+  resetDiagClearConfirm();
   revokeParentAlbumUrls();
   el.parentModal.classList.add('hidden');
   rebuildPlaylist(false);
@@ -954,6 +966,30 @@ function switchTab(tabName) {
   }
   if (tabName === 'settings') {
     refreshExportText();
+    refreshDiagPanel();
+  } else {
+    resetDiagClearConfirm();
+  }
+}
+
+let diagClearConfirmArmed = false;
+let diagClearConfirmTimer = null;
+
+function resetDiagClearConfirm() {
+  diagClearConfirmArmed = false;
+  clearTimeout(diagClearConfirmTimer);
+  diagClearConfirmTimer = null;
+  if (el.btnClearDiag) {
+    el.btnClearDiag.textContent = 'Protokoll leeren';
+  }
+}
+
+function refreshDiagPanel() {
+  if (el.diagSummary) {
+    el.diagSummary.textContent = diagnostics.getSummary();
+  }
+  if (el.diagExport) {
+    el.diagExport.value = JSON.stringify(diagnostics.buildReport(), null, 2);
   }
 }
 
@@ -1424,6 +1460,7 @@ const washGame = createWashGame({
     closeOtherGames('wash');
   },
   onClose: () => maybeResumeVideoAfterOverlay(),
+  diagnostics,
 });
 const bellGame = createBellGame({
   root: document.getElementById('bell-overlay'),
@@ -1434,6 +1471,7 @@ const bellGame = createBellGame({
     closeOtherGames('bell');
   },
   onClose: () => maybeResumeVideoAfterOverlay(),
+  diagnostics,
 });
 const kaboomeowGame = createKaboomeowGame({
   root: document.getElementById('kaboomeow-overlay'),
@@ -1442,7 +1480,14 @@ const kaboomeowGame = createKaboomeowGame({
     closeOtherGames('kaboomeow');
   },
   onClose: () => maybeResumeVideoAfterOverlay(),
+  diagnostics,
 });
+getActiveGameId = () => {
+  if (washGame.isOpen()) return 'wash';
+  if (bellGame.isOpen()) return 'bell';
+  if (kaboomeowGame.isOpen()) return 'kaboomeow';
+  return 'app';
+};
 const albumOverlay = createAlbumOverlay({
   root: document.getElementById('album-overlay'),
   store: albumStore,
@@ -1757,6 +1802,28 @@ el.btnRestoreDefaults.addEventListener('click', () => {
   renderManageList();
   refreshExportText();
   showToast('Standardliste wiederhergestellt');
+});
+el.btnCopyDiag.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(el.diagExport.value);
+    setStatusBox(el.diagStatus, 'Diagnose in die Zwischenablage kopiert.');
+  } catch {
+    el.diagExport.select();
+    setStatusBox(el.diagStatus, 'Text markiert – bitte manuell kopieren.');
+  }
+});
+el.btnClearDiag.addEventListener('click', () => {
+  if (!diagClearConfirmArmed) {
+    diagClearConfirmArmed = true;
+    el.btnClearDiag.textContent = 'Sicher?';
+    clearTimeout(diagClearConfirmTimer);
+    diagClearConfirmTimer = setTimeout(resetDiagClearConfirm, 4000);
+    return;
+  }
+  resetDiagClearConfirm();
+  diagnostics.clear();
+  refreshDiagPanel();
+  setStatusBox(el.diagStatus, 'Diagnose-Protokoll wurde geleert.');
 });
 el.btnCopyExport.addEventListener('click', async () => {
   try {

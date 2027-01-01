@@ -14,7 +14,7 @@ Es werden **keine Videodateien** lokal gespeichert oder hochgeladen — alle Cli
 - Kaboomeow-Spiel: eigenständiges Saugroboter-Spiel im isolierten Vollbild-Rahmen mit 3D-/2D-Umschalter, ohne Internet spielbar (Offline-Cache über Service Worker)
 - Privates Offline-Foto- & Video-Album (Bilderrahmen-Symbol oben): ruhige Vollbild- und Raster-Ansicht mit Wischgesten, Video-Wiedergabe, Diashow und Offline-Wiedergabe. Alle Fotos und Videos werden ausschließlich lokal im Browser (`IndexedDB`) auf dem Gerät gespeichert; Eltern fügen sie im geschützten Elternbereich (Tab „Album“) über die normale Medienauswahl hinzu (Fotos werden automatisch auf Bildschirmgröße skaliert)
 - Geschützter Elternbereich (Menü-Symbol 2,5 s gedrückt halten + Rechenaufgabe)
-- Im Elternbereich: neue YouTube-/Shorts-Links per oEmbed hinzufügen, Lautstärke pro Clip, Ausblenden/Löschen, eigenes Foto- & Video-Album befüllen/verwalten, JSON-Backup
+- Im Elternbereich: neue YouTube-/Shorts-Links per oEmbed hinzufügen, Lautstärke pro Clip, Ausblenden/Löschen, eigenes Foto- & Video-Album befüllen/verwalten, lokales Spiel-Diagnose-Protokoll (Fehler, Spielstarts, Dauer & Hänger zum Kopieren), JSON-Backup
 
 ## Befehle
 ```bash

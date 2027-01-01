@@ -851,6 +851,16 @@ body {
   resize: vertical;
 }
 
+.diag-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diag-actions .btn {
+  flex: 1 1 140px;
+}
+
 .field input[type='range'] {
   min-height: 44px;
   accent-color: #c62828;

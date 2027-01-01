@@ -21,7 +21,7 @@ function buildSrc(mode) {
   return `./games/kaboomeow/saugroboter/index.html?grafik=${mode}`;
 }
 
-export function createKaboomeowGame({ root, onOpen, onClose }) {
+export function createKaboomeowGame({ root, onOpen, onClose, diagnostics = null }) {
   const closeBtn = root.querySelector('#kaboomeow-close');
   const modeBtn = root.querySelector('#kaboomeow-mode');
   const frame = root.querySelector('#kaboomeow-frame');
@@ -29,6 +29,11 @@ export function createKaboomeowGame({ root, onOpen, onClose }) {
   let open = false;
   let ignoringBackPop = false;
   let mode = loadGraphicsMode();
+
+  diagnostics?.attachIframeHooks(frame, {
+    game: 'kaboomeow',
+    getDetail: () => ({ mode }),
+  });
 
   function updateModeButton() {
     const is3d = mode === '3d';
@@ -44,6 +49,7 @@ export function createKaboomeowGame({ root, onOpen, onClose }) {
     if (open) return;
     open = true;
     onOpen?.();
+    diagnostics?.recordGameOpen('kaboomeow', { mode });
     updateModeButton();
     root.classList.remove('hidden');
     frame.src = buildSrc(mode);
@@ -55,6 +61,7 @@ export function createKaboomeowGame({ root, onOpen, onClose }) {
   function closeGame({ fromHistory = false } = {}) {
     if (!open) return;
     open = false;
+    diagnostics?.recordGameClose('kaboomeow', { mode });
     root.classList.add('hidden');
     frame.src = 'about:blank';
     if (!fromHistory && history.state?.kaboomeowGame) {
@@ -71,6 +78,8 @@ export function createKaboomeowGame({ root, onOpen, onClose }) {
   modeBtn.addEventListener('click', () => {
     mode = mode === '3d' ? '2d' : '3d';
     saveGraphicsMode(mode);
+    diagnostics?.incrementStat('kaboomeow', 'modeSwitches');
+    diagnostics?.recordEvent('kaboomeow', 'mode', { mode });
     updateModeButton();
     if (open) {
       frame.src = buildSrc(mode);

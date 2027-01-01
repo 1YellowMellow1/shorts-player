@@ -791,6 +791,29 @@
                 </div>
 
                 <div class="field">
+                  <span class="field-label">Spiel-Diagnose (nur lokal auf diesem Gerät)</span>
+                  <div class="round-status-box" id="diag-summary">
+                    0 Fehler · 0 Spielstarts · 0 Einträge
+                  </div>
+                  <textarea
+                    id="diag-export"
+                    class="text-input textarea"
+                    readonly
+                    rows="5"
+                    aria-label="Spiel-Diagnose JSON"
+                  ></textarea>
+                  <div class="diag-actions">
+                    <button type="button" class="btn btn-primary" id="btn-copy-diag">
+                      Diagnose kopieren
+                    </button>
+                    <button type="button" class="btn btn-danger" id="btn-clear-diag">
+                      Protokoll leeren
+                    </button>
+                  </div>
+                  <div class="form-status hidden" id="diag-status" role="status"></div>
+                </div>
+
+                <div class="field">
                   <span class="field-label">Backup Export (JSON kopieren)</span>
                   <textarea id="backup-export" class="text-input textarea" readonly rows="4"></textarea>
                   <button type="button" class="btn btn-ghost" id="btn-copy-export">Export kopieren</button>

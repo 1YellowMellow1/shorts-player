@@ -230,7 +230,14 @@ function buildLouversIcon(open) {
   return svg;
 }
 
-export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose }) {
+export function createBellGame({
+  root,
+  isMuted,
+  onToggleMute,
+  onOpen,
+  onClose,
+  diagnostics = null,
+}) {
   const stage = root.querySelector('#bell-stage');
   const canvas = root.querySelector('#bell-canvas');
   const ctx = canvas.getContext('2d');
@@ -289,7 +296,15 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
       btn.addEventListener('click', () => {
         sound.resume();
         const res = bellAction(state, { type: 'toggleMotor', id: spec.id });
-        if (res.ok) sound.playSwitch(res.motorOn);
+        if (res.ok) {
+          sound.playSwitch(res.motorOn);
+          diagnostics?.incrementStat('bell', 'actions');
+          diagnostics?.recordEvent('bell', 'action', {
+            action: 'toggleMotor',
+            id: spec.id,
+            motorOn: res.motorOn,
+          });
+        }
         updateDockState();
       });
       motorButtons[spec.id] = btn;
@@ -309,7 +324,14 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
     pealBtn.addEventListener('click', () => {
       sound.resume();
       const res = bellAction(state, { type: 'toggleFullPeal' });
-      if (res.ok) sound.playSwitch(res.fullPealActive);
+      if (res.ok) {
+        sound.playSwitch(res.fullPealActive);
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', {
+          action: 'toggleFullPeal',
+          fullPealActive: res.fullPealActive,
+        });
+      }
       updateDockState();
     });
 
@@ -322,7 +344,11 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
     hammerBtn.addEventListener('click', () => {
       sound.resume();
       const res = bellAction(state, { type: 'hammer' });
-      if (res.ok) sound.playSwitch(true);
+      if (res.ok) {
+        sound.playSwitch(true);
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', { action: 'hammer' });
+      }
     });
 
     const chimeBtn = document.createElement('button');
@@ -334,7 +360,11 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
     chimeBtn.addEventListener('click', () => {
       sound.resume();
       const res = bellAction(state, { type: 'chime' });
-      if (res.ok) sound.playSwitch(true);
+      if (res.ok) {
+        sound.playSwitch(true);
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', { action: 'chime' });
+      }
     });
 
     row2.append(pealBtn, hammerBtn, chimeBtn);
@@ -1251,6 +1281,12 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
 
   function frame(ts) {
     if (!open) return;
+    const rawDtMs = lastTs ? ts - lastTs : 0;
+    if (rawDtMs > 120 && !document.hidden) {
+      diagnostics?.recordSlowFrame('bell', Math.round(rawDtMs), {
+        fullPealActive: state.fullPealActive,
+      });
+    }
     if (!lastTs) lastTs = ts;
     const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
     lastTs = ts;
@@ -1323,7 +1359,15 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
 
     if (hit.kind === 'clock') {
       const res = bellAction(state, { type: 'advanceClock' });
-      if (res.ok) sound.playSwitch(true);
+      if (res.ok) {
+        sound.playSwitch(true);
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', {
+          action: 'advanceClock',
+          hour: state.clock.hour,
+          quarter: state.clock.quarter,
+        });
+      }
       return;
     }
 
@@ -1339,6 +1383,7 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
 
     if (hit.kind === 'bell') {
       bellAction(state, { type: 'pull', id: hit.bellId, strength: 1.0 });
+      diagnostics?.incrementStat('bell', 'actions');
       sound.playRopePull();
       activeDrag.triggered = true;
     }
@@ -1351,6 +1396,7 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
       activeDrag.pullPx = Math.max(0, pt.y - activeDrag.startY);
       if (!activeDrag.triggered && activeDrag.pullPx >= 14) {
         bellAction(state, { type: 'pull', id: activeDrag.bellId, strength: 1.05 });
+        diagnostics?.incrementStat('bell', 'actions');
         sound.playRopePull();
         activeDrag.triggered = true;
       }
@@ -1362,6 +1408,7 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
     if (activeDrag.kind === 'rope' && !activeDrag.triggered) {
       // Einfaches kurzes Antippen einer Quaste läutet sie ebenfalls an
       bellAction(state, { type: 'pull', id: activeDrag.bellId, strength: 0.95 });
+      diagnostics?.incrementStat('bell', 'actions');
       sound.playRopePull();
     }
     activeDrag = null;
@@ -1376,6 +1423,11 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
     staticLayerKey = '';
     sound.playSwitch(true);
     savePrefs(state);
+    diagnostics?.incrementStat('bell', 'actions');
+    diagnostics?.recordEvent('bell', 'action', {
+      action: 'cycleTimeOfDay',
+      timeOfDay: state.timeOfDay,
+    });
     updateTopButtons();
   });
   lampBtn.addEventListener('click', () => {
@@ -1383,6 +1435,8 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
     const res = bellAction(state, { type: 'toggleLamp' });
     sound.playSwitch(res.lampOn);
     savePrefs(state);
+    diagnostics?.incrementStat('bell', 'actions');
+    diagnostics?.recordEvent('bell', 'action', { action: 'toggleLamp', lampOn: res.lampOn });
     updateTopButtons();
   });
   louversBtn.addEventListener('click', () => {
@@ -1391,6 +1445,11 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
     sound.setLouvers(res.louversOpen);
     sound.playSwitch(res.louversOpen);
     savePrefs(state);
+    diagnostics?.incrementStat('bell', 'actions');
+    diagnostics?.recordEvent('bell', 'action', {
+      action: 'toggleLouvers',
+      louversOpen: res.louversOpen,
+    });
     updateTopButtons();
   });
   muteBtn.addEventListener('click', () => {
@@ -1403,6 +1462,10 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
     open = true;
     introWiggleTime = 0;
     onOpen?.();
+    diagnostics?.recordGameOpen('bell', {
+      timeOfDay: state.timeOfDay,
+      louversOpen: state.louversOpen,
+    });
     root.classList.remove('hidden');
     sound.resume();
     sound.setMuted(isMuted());
@@ -1420,6 +1483,7 @@ export function createBellGame({ root, isMuted, onToggleMute, onOpen, onClose })
     if (!open) return;
     open = false;
     activeDrag = null;
+    diagnostics?.recordGameClose('bell', { fullPealActive: state.fullPealActive });
     cancelAnimationFrame(raf);
     sound.suspend();
     root.classList.add('hidden');
