@@ -386,16 +386,27 @@
   }
 }
 
-/* Fünf Symbole oben passen auch auf schmale Handys */
+/* Sechs Symbole oben passen auch auf schmale Handys */
 @media (max-width: 403px) {
-  .category-bar {
+  .top-bar {
+    padding-left: 8px;
+    padding-right: 8px;
     gap: 6px;
   }
 
+  .category-bar {
+    gap: 4px;
+  }
+
   .cat-btn {
-    width: 50px;
-    height: 50px;
-    border-radius: 16px;
+    width: 45px;
+    height: 45px;
+    border-radius: 14px;
+  }
+
+  .cat-svg {
+    width: 28px;
+    height: 28px;
   }
 }
 

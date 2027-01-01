@@ -12,8 +12,9 @@ Es werden **keine Videodateien** lokal gespeichert oder hochgeladen — alle Cli
 - Waschmaschinen-Spiel: 12 Wäschestücke mit Flecken (6 pro Runde), Waschmittel-Flaschen und Pod mit ausfahrbarer Schublade, drei Programme, Temperaturwahl (20/40/60 Grad mit Dampf), Spülgang, Schleuderregler, Trommellicht, drei Maschinen-Looks und interaktive Wäscheleine. Ohne Punkte und Zeitdruck, alle Grafiken und Töne entstehen im Browser, ohne Internet spielbar
 - Glockenturm-Spiel (Glockenstube): drei Bronze-Glocken mit Pendel- und Klöppelphysik (Stimmung a⁰–c¹–e¹), Handläuten an geflochtenen Seilen mit roten Quasten, Motor-Schalter, gestaffeltes Vollgeläut, anklickbare Turmuhr mit Viertel-/Stundenschlag, äußerer Schlaghammer, bewegliche Schallluken (hörbarer Filter), Tageszeiten (Morgen/Mittag/Abendrot/Sternennacht), Turm-Laterne und vorbeifliegende Vögel. Realistischer Glockenklang über 11 Bronze-Moden und Stereo-Kirchturmhall (WebAudio, ohne Audiodateien)
 - Kaboomeow-Spiel: eigenständiges Saugroboter-Spiel im isolierten Vollbild-Rahmen mit 3D-/2D-Umschalter, ohne Internet spielbar (Offline-Cache über Service Worker)
+- Privates Offline-Foto- & Video-Album (Bilderrahmen-Symbol oben): ruhige Vollbild- und Raster-Ansicht mit Wischgesten, Video-Wiedergabe, Diashow und Offline-Wiedergabe. Alle Fotos und Videos werden ausschließlich lokal im Browser (`IndexedDB`) auf dem Gerät gespeichert; Eltern fügen sie im geschützten Elternbereich (Tab „Album“) über die normale Medienauswahl hinzu (Fotos werden automatisch auf Bildschirmgröße skaliert)
 - Geschützter Elternbereich (Menü-Symbol 2,5 s gedrückt halten + Rechenaufgabe)
-- Im Elternbereich: neue YouTube-/Shorts-Links per oEmbed hinzufügen, Lautstärke pro Clip, Ausblenden/Löschen, JSON-Backup
+- Im Elternbereich: neue YouTube-/Shorts-Links per oEmbed hinzufügen, Lautstärke pro Clip, Ausblenden/Löschen, eigenes Foto- & Video-Album befüllen/verwalten, JSON-Backup
 
 ## Befehle
 ```bash

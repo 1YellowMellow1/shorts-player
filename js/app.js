@@ -10,6 +10,9 @@ import {
 import { createWashGame } from './game.js';
 import { createBellGame } from './bell.js';
 import { createKaboomeowGame } from './kaboomeow.js';
+import { createAlbumStore } from './album-store.js';
+import { createAlbumOverlay } from './album.js';
+import { formatBytes, formatDuration, summarizeAlbumItems } from './album-logic.js';
 
 const STORAGE_KEY = 'shorts_player_state_v1';
 const HOLD_DURATION_MS = 2500;
@@ -141,6 +144,13 @@ const el = {
   manageFilter: document.getElementById('manage-filter'),
   btnRestoreDefaults: document.getElementById('btn-restore-defaults'),
   manageList: document.getElementById('manage-list'),
+  albumStorageInfo: document.getElementById('album-storage-info'),
+  albumFileInput: document.getElementById('album-file-input'),
+  btnAlbumImport: document.getElementById('btn-album-import'),
+  albumImportStatus: document.getElementById('album-import-status'),
+  albumManageFilter: document.getElementById('album-manage-filter'),
+  btnAlbumClear: document.getElementById('btn-album-clear'),
+  albumManageList: document.getElementById('album-manage-list'),
   backupExport: document.getElementById('backup-export'),
   btnCopyExport: document.getElementById('btn-copy-export'),
   backupImport: document.getElementById('backup-import'),
@@ -321,6 +331,26 @@ function renderCategoryBar() {
   gamesHubBtn.appendChild(buildGameIcon());
   gamesHubBtn.addEventListener('click', () => openGamesHub());
   el.categoryBar.appendChild(gamesHubBtn);
+
+  const albumBtn = document.createElement('button');
+  albumBtn.type = 'button';
+  albumBtn.className = 'cat-btn';
+  albumBtn.id = 'btn-album';
+  albumBtn.setAttribute('aria-label', 'Fotos und Videos');
+  albumBtn.title = 'Fotos und Videos';
+  albumBtn.appendChild(buildAlbumIcon());
+  albumBtn.addEventListener('click', () => albumOverlay.open());
+  el.categoryBar.appendChild(albumBtn);
+}
+
+function buildAlbumIcon() {
+  const svg = svgEl('svg', { viewBox: '0 0 36 36', class: 'cat-svg', 'aria-hidden': 'true' });
+  svgEl('rect', { x: 4, y: 6, width: 28, height: 24, rx: 5, fill: '#0284c7', stroke: '#bae6fd', 'stroke-width': 1.8 }, svg);
+  svgEl('circle', { cx: 12.5, cy: 13.5, r: 3.1, fill: '#fde047' }, svg);
+  svgEl('path', { d: 'M6.5 26.5 L13.5 18.5 L18.5 23.5 L23 18.8 L29.5 26.5 Z', fill: '#e0f2fe' }, svg);
+  svgEl('circle', { cx: 26, cy: 12.5, r: 4.5, fill: '#0f172a', stroke: '#ffffff', 'stroke-width': 1.4 }, svg);
+  svgEl('path', { d: 'M24.6 10.2 L28.4 12.5 L24.6 14.8 Z', fill: '#ffffff' }, svg);
+  return svg;
 }
 
 function buildGameIcon() {
@@ -794,6 +824,7 @@ function togglePlayPause() {
 function toggleMute() {
   isMuted = !isMuted;
   updateMuteUI();
+  albumOverlay.syncMute();
   if (!playerReady || !player) return;
   try {
     if (isMuted) {
@@ -865,12 +896,20 @@ function startHold(event) {
 function openParentModal() {
   clipIdBeforeParent = getCurrentClip()?.id || null;
   pausePlayerSafely();
+  resetAlbumClearConfirm();
   renderManageList();
   refreshExportText();
+  const activeTab = document.querySelector('.tab-btn.active')?.dataset.tab;
+  if (activeTab === 'album') {
+    renderAlbumManageTab();
+  }
   el.parentModal.classList.remove('hidden');
 }
 
 function closeParentModal() {
+  albumManageRenderSeq += 1;
+  resetAlbumClearConfirm();
+  revokeParentAlbumUrls();
   el.parentModal.classList.add('hidden');
   rebuildPlaylist(false);
   const clip = getCurrentClip();
@@ -902,9 +941,17 @@ function switchTab(tabName) {
   }
   document.getElementById('tab-add').classList.toggle('hidden', tabName !== 'add');
   document.getElementById('tab-list').classList.toggle('hidden', tabName !== 'list');
+  document.getElementById('tab-album').classList.toggle('hidden', tabName !== 'album');
   document.getElementById('tab-settings').classList.toggle('hidden', tabName !== 'settings');
 
   if (tabName === 'list') renderManageList();
+  if (tabName === 'album') {
+    resetAlbumClearConfirm();
+    renderAlbumManageTab();
+  } else {
+    albumManageRenderSeq += 1;
+    revokeParentAlbumUrls();
+  }
   if (tabName === 'settings') {
     refreshExportText();
   }
@@ -1125,6 +1172,171 @@ async function handleAddClip(event) {
   refreshExportText();
 }
 
+/* Album-Verwaltung im Elternbereich */
+const albumStore = createAlbumStore();
+let parentAlbumUrls = [];
+let albumManageRenderSeq = 0;
+let albumClearConfirmArmed = false;
+let albumClearConfirmTimer = null;
+
+function revokeParentAlbumUrls() {
+  for (const url of parentAlbumUrls) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignorieren
+    }
+  }
+  parentAlbumUrls = [];
+}
+
+function resetAlbumClearConfirm() {
+  albumClearConfirmArmed = false;
+  clearTimeout(albumClearConfirmTimer);
+  albumClearConfirmTimer = null;
+  if (el.btnAlbumClear) {
+    el.btnAlbumClear.textContent = 'Alle löschen';
+  }
+}
+
+async function renderAlbumManageTab() {
+  const seq = ++albumManageRenderSeq;
+  revokeParentAlbumUrls();
+  let items = [];
+  let storageError = false;
+  try {
+    items = await albumStore.listItems();
+  } catch {
+    storageError = true;
+    items = [];
+  }
+
+  const summary = summarizeAlbumItems(items);
+  const estimate = storageError ? null : await albumStore.getStorageEstimate();
+  const persisted = storageError ? null : await albumStore.isPersisted();
+  if (seq !== albumManageRenderSeq || el.parentModal.classList.contains('hidden')) {
+    return;
+  }
+  let infoText = `${summary.photos} ${summary.photos === 1 ? 'Foto' : 'Fotos'} · ${summary.videos} ${summary.videos === 1 ? 'Video' : 'Videos'} · ${formatBytes(summary.totalBytes)}`;
+  if (estimate && estimate.quota > 0) {
+    infoText += ` (frei ca. ${formatBytes(Math.max(0, estimate.quota - estimate.usage))})`;
+  }
+  if (summary.total > 0 && persisted !== null) {
+    infoText += persisted ? ' · geschützt' : ' · temporär';
+  }
+  if (storageError) {
+    infoText = 'Lokaler Speicher ist in diesem Browser nicht verfügbar.';
+  }
+  el.albumStorageInfo.textContent = infoText;
+  el.btnAlbumClear.disabled = summary.total === 0;
+
+  const filter = el.albumManageFilter.value;
+  const visible = items.filter((it) => filter === 'all' || it.kind === filter);
+  el.albumManageList.textContent = '';
+
+  if (!visible.length) {
+    const empty = document.createElement('p');
+    empty.className = 'overlay-text';
+    empty.textContent = storageError
+      ? 'Keine Medien lesbar.'
+      : summary.total === 0
+        ? 'Noch keine Fotos oder Videos gespeichert.'
+        : 'Keine Medien in dieser Auswahl.';
+    el.albumManageList.appendChild(empty);
+    return;
+  }
+
+  for (const item of visible) {
+    const row = document.createElement('div');
+    row.className = 'album-manage-item';
+
+    const thumbWrap = document.createElement('div');
+    thumbWrap.className = 'album-manage-thumb-wrap';
+    const thumbBlob = item.thumbBlob || (item.kind === 'image' ? item.blob : null);
+    if (thumbBlob) {
+      const url = URL.createObjectURL(thumbBlob);
+      parentAlbumUrls.push(url);
+      const img = document.createElement('img');
+      img.className = 'album-manage-thumb';
+      img.loading = 'lazy';
+      img.alt = item.name || '';
+      img.src = url;
+      thumbWrap.appendChild(img);
+    } else {
+      const icon = svgEl('svg', { viewBox: '0 0 24 24', class: 'album-manage-thumb-svg', 'aria-hidden': 'true' });
+      svgEl('rect', { x: 3, y: 5, width: 18, height: 14, rx: 3, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8 }, icon);
+      svgEl('path', { d: 'M10 8.5l6 3.5-6 3.5v-7z', fill: 'currentColor' }, icon);
+      thumbWrap.appendChild(icon);
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'album-manage-meta';
+    const title = document.createElement('div');
+    title.className = 'album-manage-title';
+    title.textContent = item.name || (item.kind === 'video' ? 'Video' : 'Foto');
+    const subParts = [item.kind === 'video' ? 'Video' : 'Foto'];
+    const dur = item.kind === 'video' ? formatDuration(item.duration) : '';
+    if (dur) subParts.push(dur);
+    subParts.push(formatBytes(item.size));
+    const sub = document.createElement('div');
+    sub.className = 'album-manage-sub';
+    sub.textContent = subParts.join(' · ');
+    meta.append(title, sub);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-danger';
+    delBtn.textContent = 'Löschen';
+    delBtn.setAttribute('aria-label', `${title.textContent} löschen`);
+    delBtn.addEventListener('click', async () => {
+      try {
+        await albumStore.deleteItem(item.id);
+        await renderAlbumManageTab();
+        setStatusBox(el.albumImportStatus, `Entfernt: „${title.textContent}“`);
+      } catch {
+        setStatusBox(el.albumImportStatus, 'Löschen fehlgeschlagen.', true);
+      }
+    });
+
+    row.append(thumbWrap, meta, delBtn);
+    el.albumManageList.appendChild(row);
+  }
+}
+
+async function handleAlbumFilesSelected(event) {
+  const files = event.target.files;
+  if (!files || !files.length) return;
+  resetAlbumClearConfirm();
+  el.btnAlbumImport.disabled = true;
+  el.btnAlbumImport.textContent = 'Importiere ...';
+  setStatusBox(el.albumImportStatus, `Verarbeite 1 von ${files.length} ...`);
+
+  try {
+    const result = await albumStore.addFiles(files, ({ current, total }) => {
+      setStatusBox(el.albumImportStatus, `Verarbeite ${current} von ${total} ...`);
+    });
+    const parts = [];
+    if (result.added > 0) parts.push(`${result.added} hinzugefügt`);
+    if (result.unsupported > 0) {
+      parts.push(`${result.unsupported} nicht unterstützt (Format nicht lesbar)`);
+    }
+    if (result.skipped > 0) parts.push(`${result.skipped} übersprungen`);
+    if (result.quotaExceeded) parts.push('Gerätespeicher voll');
+    setStatusBox(
+      el.albumImportStatus,
+      parts.length ? parts.join(' · ') : 'Keine unterstützten Dateien gefunden.',
+      result.added === 0 || result.unsupported > 0 || result.quotaExceeded
+    );
+  } catch {
+    setStatusBox(el.albumImportStatus, 'Import fehlgeschlagen. Bitte erneut versuchen.', true);
+  } finally {
+    el.albumFileInput.value = '';
+    el.btnAlbumImport.disabled = false;
+    el.btnAlbumImport.textContent = 'Fotos & Videos auswählen';
+    await renderAlbumManageTab();
+  }
+}
+
 /* Spiele-Auswahl & Spiele: Video anhalten und nach dem Schließen weiterlaufen lassen */
 let resumeAfterGame = false;
 let gamesHubOpen = false;
@@ -1148,7 +1360,8 @@ function isAnyOtherGameOpen(except = null) {
     (except !== 'hub' && gamesHubOpen) ||
     (except !== 'wash' && washGame.isOpen()) ||
     (except !== 'bell' && bellGame.isOpen()) ||
-    (except !== 'kaboomeow' && kaboomeowGame.isOpen())
+    (except !== 'kaboomeow' && kaboomeowGame.isOpen()) ||
+    (except !== 'album' && albumOverlay.isOpen())
   );
 }
 
@@ -1188,11 +1401,17 @@ function closeGamesHub({ fromHistory = false, keepPaused = false, replaceHistory
 
 function closeOtherGames(except) {
   switchingBetweenOverlays = true;
-  const keyMap = { wash: 'washGame', bell: 'bellGame', kaboomeow: 'kaboomeowGame' };
+  const keyMap = {
+    wash: 'washGame',
+    bell: 'bellGame',
+    kaboomeow: 'kaboomeowGame',
+    album: 'albumOverlay',
+  };
   if (gamesHubOpen) closeGamesHub({ keepPaused: true, replaceHistoryKey: keyMap[except] || null });
   if (except !== 'wash' && washGame.isOpen()) washGame.close();
   if (except !== 'bell' && bellGame.isOpen()) bellGame.close();
   if (except !== 'kaboomeow' && kaboomeowGame.isOpen()) kaboomeowGame.close();
+  if (except !== 'album' && albumOverlay.isOpen()) albumOverlay.close();
   switchingBetweenOverlays = false;
 }
 
@@ -1224,9 +1443,26 @@ const kaboomeowGame = createKaboomeowGame({
   },
   onClose: () => maybeResumeVideoAfterOverlay(),
 });
+const albumOverlay = createAlbumOverlay({
+  root: document.getElementById('album-overlay'),
+  store: albumStore,
+  isMuted: () => isMuted,
+  onToggleMute: () => toggleMute(),
+  onOpen: () => {
+    captureResumeBeforeOverlay('album');
+    closeOtherGames('album');
+  },
+  onClose: () => maybeResumeVideoAfterOverlay(),
+});
 
 function isAnyGameOpen() {
-  return gamesHubOpen || washGame.isOpen() || bellGame.isOpen() || kaboomeowGame.isOpen();
+  return (
+    gamesHubOpen ||
+    washGame.isOpen() ||
+    bellGame.isOpen() ||
+    kaboomeowGame.isOpen() ||
+    albumOverlay.isOpen()
+  );
 }
 
 window.addEventListener('popstate', () => {
@@ -1264,6 +1500,7 @@ document.getElementById('hub-open-kaboomeow').addEventListener('click', () => {
 document.getElementById('btn-empty-game').addEventListener('click', () => washGame.open());
 document.getElementById('btn-empty-bell').addEventListener('click', () => bellGame.open());
 document.getElementById('btn-empty-kaboomeow').addEventListener('click', () => kaboomeowGame.open());
+document.getElementById('btn-empty-album').addEventListener('click', () => albumOverlay.open());
 
 /* Events verdrahten */
 el.btnStart.addEventListener('click', () => {
@@ -1433,6 +1670,10 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') kaboomeowGame.close();
     return;
   }
+  if (albumOverlay.isOpen()) {
+    albumOverlay.handleKeydown(e);
+    return;
+  }
   if (gamesHubOpen) {
     if (e.key === 'Escape') closeGamesHub();
     return;
@@ -1489,6 +1730,26 @@ el.addVolume.addEventListener('input', () => {
 });
 el.addForm.addEventListener('submit', handleAddClip);
 el.manageFilter.addEventListener('change', renderManageList);
+el.btnAlbumImport.addEventListener('click', () => el.albumFileInput.click());
+el.albumFileInput.addEventListener('change', handleAlbumFilesSelected);
+el.albumManageFilter.addEventListener('change', renderAlbumManageTab);
+el.btnAlbumClear.addEventListener('click', async () => {
+  if (!albumClearConfirmArmed) {
+    albumClearConfirmArmed = true;
+    el.btnAlbumClear.textContent = 'Sicher?';
+    clearTimeout(albumClearConfirmTimer);
+    albumClearConfirmTimer = setTimeout(resetAlbumClearConfirm, 4000);
+    return;
+  }
+  resetAlbumClearConfirm();
+  try {
+    await albumStore.clearAll();
+    await renderAlbumManageTab();
+    setStatusBox(el.albumImportStatus, 'Alle Fotos und Videos wurden gelöscht.');
+  } catch {
+    setStatusBox(el.albumImportStatus, 'Löschen fehlgeschlagen.', true);
+  }
+});
 el.btnRestoreDefaults.addEventListener('click', () => {
   state.hiddenIds = [];
   state.volumeOverrides = {};
