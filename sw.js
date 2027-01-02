@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shorts-player-shell-v31';
+const CACHE_NAME = 'shorts-player-shell-v32';
 const APP_SHELL = [
   './',
   './index.html',

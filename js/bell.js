@@ -882,6 +882,13 @@ export function createBellGame({
       { x: w * 0.93, y: h * 0.87, s: 1.05, kind: 'round' },
     ];
 
+    const sunX = w * 0.78;
+    const sunY = (timeOfDay) => horizonY * (timeOfDay === 'day' ? 0.24 : timeOfDay === 'morning' ? 0.54 : 0.62);
+    const rainbowBaseR = Math.min(w * 0.46, horizonY * 0.68);
+    const rainbowCx = Math.min(w * 0.56, towerCenterX + w * 0.08);
+    const rainbowCy = horizonY * 0.92;
+    const rainbowBandW = Math.max(4, Math.min(8, rainbowBaseR * 0.042));
+
     return {
       w,
       horizonY,
@@ -904,6 +911,14 @@ export function createBellGame({
       nave,
       houses,
       trees,
+      sunX,
+      sunY,
+      rainbow: {
+        cx: rainbowCx,
+        cy: rainbowCy,
+        baseR: rainbowBaseR,
+        bandW: rainbowBandW,
+      },
       vaneX: towerCenterX,
       vaneY: spireTipY - 18,
     };
@@ -2002,9 +2017,10 @@ export function createBellGame({
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+      weatherRenderer.drawShootingStars(ctx, state, w, o.horizonY);
     } else {
-      const sx = w * 0.78;
-      const sy = o.horizonY * (state.timeOfDay === 'day' ? 0.24 : state.timeOfDay === 'morning' ? 0.54 : 0.62);
+      const sx = o.sunX;
+      const sy = o.sunY(state.timeOfDay);
       const halo = ctx.createRadialGradient(sx, sy, 10, sx, sy, 86);
       halo.addColorStop(0, pal.sunColor);
       halo.addColorStop(0.42, 'rgba(255, 228, 152, 0.36)');
@@ -2013,6 +2029,7 @@ export function createBellGame({
       ctx.beginPath();
       ctx.arc(sx, sy, 86, 0, TAU);
       ctx.fill();
+      weatherRenderer.drawSunPulse(ctx, state, sx, sy);
       ctx.fillStyle = pal.sunColor;
       ctx.beginPath();
       ctx.arc(sx, sy, 22, 0, TAU);
@@ -2030,7 +2047,7 @@ export function createBellGame({
       ctx.fill();
     };
     const span = w + 180;
-    const baseDrift = state.time * (state.weather.wind ? 28 : 8);
+    const baseDrift = (((state.time * (state.weather.wind ? 28 : 8) + (state.cloudShift || 0) * span) % span) + span) % span;
     drawCloud(-80 + ((baseDrift + 30) % span), o.horizonY * 0.24, 1.0);
     drawCloud(-80 + ((baseDrift + w * 0.45) % span), o.horizonY * 0.38, 0.85);
     drawCloud(-80 + ((baseDrift + w * 0.78) % span), o.horizonY * 0.18, 0.72);
@@ -2345,7 +2362,7 @@ export function createBellGame({
     const epal = EXTERIOR_PALETTES[state.timeOfDay] || EXTERIOR_PALETTES.day;
     const o = layout.outside;
     drawOutsideSky(pal, epal);
-    weatherRenderer.drawSkyEffects(ctx, state, width, height, o.horizonY, o.towerCenterX);
+    weatherRenderer.drawSkyEffects(ctx, state, width, height, o.horizonY, o.towerCenterX, o.spireTipY);
     const layer = ensureOutsideStaticLayer(epal);
     ctx.drawImage(layer, 0, 0, width, height);
     weatherRenderer.drawSnowCaps(ctx, state, o);
@@ -2492,6 +2509,20 @@ export function createBellGame({
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
+  function getRainbowHitBand(pt) {
+    const rb = layout?.outside?.rainbow;
+    if (!rb || state.rainbowAnim < 0.3) return -1;
+    const dx = pt.x - rb.cx;
+    const dy = pt.y - rb.cy;
+    if (dy > 6) return -1;
+    const dist = Math.hypot(dx, dy);
+    const innerR = rb.baseR - rb.bandW * 6.5 - 18;
+    const outerR = rb.baseR + 18;
+    if (dist < innerR || dist > outerR) return -1;
+    const angle = Math.atan2(-dy, dx); // 0 rechts .. PI links
+    return Math.min(6, Math.max(0, Math.floor((1 - angle / Math.PI) * 7)));
+  }
+
   function hitTestOutside(pt) {
     if (!layout?.outside) return null;
     const o = layout.outside;
@@ -2499,11 +2530,20 @@ export function createBellGame({
     if (Math.hypot(pt.x - o.clockX, pt.y - o.clockY) <= o.clockR + 12) {
       return { kind: 'clock' };
     }
-    // 2. Wetterhahn / Turmspitze
+    // 2. Wetterhahn / Turmspitze (bei Gewitter Blitzableiter-Treffer!)
     if (Math.hypot(pt.x - o.vaneX, pt.y - o.vaneY) <= 32) {
-      return { kind: 'vane' };
+      return { kind: state.weather.storm ? 'spireLightning' : 'vane' };
     }
-    // 3. Schallluken / Glockenstube (stoesst die jeweilige Glocke direkt an)
+    // 3. Verschneites Turm- oder Kirchendach (Schneelawine schuetteln)
+    const n = o.nave;
+    const onTowerRoof =
+      pt.y >= o.spireTipY && pt.y <= o.eavesY + 6 && pt.x >= o.towerLeft - 8 && pt.x <= o.towerRight + 8;
+    const onNaveRoof =
+      pt.y >= n.roofPeakY - 4 && pt.y <= n.y + 4 && pt.x >= n.x - 2 && pt.x <= n.x + n.w + 6;
+    if (state.snowCover >= 0.12 && (onTowerRoof || onNaveRoof)) {
+      return { kind: 'roofSnow' };
+    }
+    // 4. Schallluken / Glockenstube (stoesst die jeweilige Glocke direkt an)
     if (pt.y >= o.belfryTopY - 6 && pt.y <= o.belfryBottomY + 4 && pt.x >= o.towerLeft - 8 && pt.x <= o.towerRight + 8) {
       for (const id of ['mid', 'big', 'small']) {
         const a = o.arches[id];
@@ -2513,16 +2553,25 @@ export function createBellGame({
       }
       return { kind: 'bell', bellId: 'big' };
     }
-    // 4. Eingangsportal oder Kirchenschiff (Laterne umschalten)
+    // 5. Eingangsportal oder Kirchenschiff (Laterne umschalten)
     const p = o.portal;
-    const n = o.nave;
     if (
       (pt.x >= p.x - 8 && pt.x <= p.x + p.w + 8 && pt.y >= p.y - 8 && pt.y <= p.y + p.h + 10) ||
       (pt.x >= n.x && pt.x <= n.x + n.w && pt.y >= n.y && pt.y <= n.baseY)
     ) {
       return { kind: 'lamp' };
     }
-    return null;
+    // 6. Sonne (Tag/Morgen/Abend)
+    if (state.timeOfDay !== 'night' && Math.hypot(pt.x - o.sunX, pt.y - o.sunY(state.timeOfDay)) <= 38) {
+      return { kind: 'sun' };
+    }
+    // 7. Regenbogen
+    const bandIdx = getRainbowHitBand(pt);
+    if (bandIdx >= 0) {
+      return { kind: 'rainbow', bandIdx };
+    }
+    // 8. Freier Himmel / Landschaft (interaktive Wetter-Gesten)
+    return { kind: 'sky' };
   }
 
   function hitTest(pt) {
@@ -2588,6 +2637,83 @@ export function createBellGame({
       return;
     }
 
+    if (hit.kind === 'spireLightning') {
+      const o = layout.outside;
+      const res = bellAction(state, {
+        type: 'triggerLightning',
+        xFrac: o.towerCenterX / width,
+        targetYFrac: (o.spireTipY - 12) / height,
+        spireHit: true,
+      });
+      if (res.ok) {
+        sound.playThunder(res.thunder.intensity, res.thunder.delay);
+        weatherRenderer.spawnBurst('spark', o.towerCenterX / width, (o.spireTipY - 14) / height);
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', { action: 'spireLightning' });
+      }
+      return;
+    }
+
+    if (hit.kind === 'roofSnow') {
+      const res = bellAction(state, { type: 'shakeRoofSnow' });
+      if (res.ok) {
+        weatherRenderer.spawnBurst('avalanche', pt.x / width, pt.y / height);
+        sound.playSnowSlide();
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', { action: 'shakeRoofSnow' });
+      }
+      return;
+    }
+
+    if (hit.kind === 'sun') {
+      const res = bellAction(state, { type: 'triggerSunPulse' });
+      if (res.ok) {
+        sound.playSparkle();
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', { action: 'triggerSunPulse' });
+      }
+      return;
+    }
+
+    if (hit.kind === 'rainbow') {
+      bellAction(state, { type: 'triggerRainbowSparkle' });
+      weatherRenderer.spawnBurst('rainbow', pt.x / width, pt.y / height);
+      sound.playRainbowChime(hit.bandIdx);
+      diagnostics?.incrementStat('bell', 'actions');
+      activeDrag = {
+        pointerId: event.pointerId,
+        kind: 'sky',
+        startX: pt.x,
+        startY: pt.y,
+        lastX: pt.x,
+        lastY: pt.y,
+        swiped: true,
+        lastGustAt: 0,
+        lastSprayAt: 0,
+        lastChimeAt: state.time,
+      };
+      return;
+    }
+
+    if (hit.kind === 'sky') {
+      if (state.fogAnim > 0.08) {
+        weatherRenderer.clearFogAt(pt.x / width, pt.y / height);
+      }
+      activeDrag = {
+        pointerId: event.pointerId,
+        kind: 'sky',
+        startX: pt.x,
+        startY: pt.y,
+        lastX: pt.x,
+        lastY: pt.y,
+        swiped: false,
+        lastGustAt: 0,
+        lastSprayAt: 0,
+        lastChimeAt: 0,
+      };
+      return;
+    }
+
     if (hit.kind === 'vane') {
       const res = bellAction(state, { type: 'spinWeathervane' });
       if (res.ok) {
@@ -2642,6 +2768,43 @@ export function createBellGame({
         sound.playRopePull();
         activeDrag.triggered = true;
       }
+      return;
+    }
+    if (activeDrag.kind === 'sky') {
+      const nx = pt.x / width;
+      const ny = pt.y / height;
+      if (state.fogAnim > 0.08) {
+        weatherRenderer.clearFogAt(nx, ny);
+      }
+      if (Math.hypot(pt.x - activeDrag.startX, pt.y - activeDrag.startY) >= 24) {
+        activeDrag.swiped = true;
+      }
+      const dx = pt.x - activeDrag.lastX;
+      if (Math.abs(dx) >= 26 && state.time - activeDrag.lastGustAt >= 0.28) {
+        const strength = Math.min(1.3, Math.max(0.45, Math.abs(dx) / 55));
+        bellAction(state, { type: 'triggerGust', dir: Math.sign(dx), strength });
+        sound.playGust(strength);
+        activeDrag.lastGustAt = state.time;
+        activeDrag.lastX = pt.x;
+        activeDrag.lastY = pt.y;
+      }
+      const bandIdx = getRainbowHitBand(pt);
+      if (bandIdx >= 0 && state.time - activeDrag.lastChimeAt >= 0.11) {
+        bellAction(state, { type: 'triggerRainbowSparkle' });
+        weatherRenderer.spawnBurst('rainbow', nx, ny);
+        sound.playRainbowChime(bandIdx);
+        activeDrag.lastChimeAt = state.time;
+      }
+      if (state.time - activeDrag.lastSprayAt >= 0.12) {
+        if (state.weather.snow) {
+          weatherRenderer.spawnBurst('snow', nx, ny);
+          bellAction(state, { type: 'nudgeSnowCover' });
+          activeDrag.lastSprayAt = state.time;
+        } else if (state.weather.rain) {
+          weatherRenderer.spawnBurst('rain', nx, ny);
+          activeDrag.lastSprayAt = state.time;
+        }
+      }
     }
   });
 
@@ -2652,6 +2815,37 @@ export function createBellGame({
       bellAction(state, { type: 'pull', id: activeDrag.bellId, strength: 0.95 });
       diagnostics?.incrementStat('bell', 'actions');
       sound.playRopePull();
+    } else if (activeDrag.kind === 'sky' && !activeDrag.swiped) {
+      const nx = activeDrag.startX / width;
+      const ny = activeDrag.startY / height;
+      if (state.weather.storm) {
+        const res = bellAction(state, {
+          type: 'triggerLightning',
+          xFrac: nx,
+          targetYFrac: Math.max(0.24, ny),
+          spireHit: false,
+        });
+        if (res.ok) sound.playThunder(res.thunder.intensity, res.thunder.delay);
+        diagnostics?.incrementStat('bell', 'actions');
+      } else if (state.weather.hail) {
+        weatherRenderer.spawnBurst('hail', nx, ny);
+        sound.playHailBurst();
+        diagnostics?.incrementStat('bell', 'actions');
+      } else if (state.weather.rain) {
+        weatherRenderer.spawnBurst('rain', nx, ny);
+        diagnostics?.incrementStat('bell', 'actions');
+      } else if (state.weather.snow) {
+        weatherRenderer.spawnBurst('snow', nx, ny);
+        bellAction(state, { type: 'nudgeSnowCover' });
+        diagnostics?.incrementStat('bell', 'actions');
+      } else if (state.weather.clouds) {
+        weatherRenderer.spawnBurst('cloud', nx, ny);
+        diagnostics?.incrementStat('bell', 'actions');
+      } else if (state.timeOfDay === 'night') {
+        bellAction(state, { type: 'spawnShootingStar', xFrac: nx, yFrac: Math.min(0.48, ny) });
+        sound.playSparkle();
+        diagnostics?.incrementStat('bell', 'actions');
+      }
     }
     activeDrag = null;
   };

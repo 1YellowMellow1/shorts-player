@@ -121,7 +121,19 @@ export function createBellState(saved = {}) {
     viewAnim: view === 'outside' ? 1 : 0,
     weather,
     weatherOpen: false,
-    lightning: { flash: 0, timer: 1.4, boltSeed: 1, xFrac: 0.24 },
+    lightning: {
+      flash: 0,
+      timer: 1.4,
+      boltSeed: 1,
+      xFrac: 0.24,
+      targetYFrac: 0.94,
+      isSpireHit: false,
+    },
+    windGust: { dir: 1, strength: 0 },
+    sunPulse: 0,
+    rainbowGlow: 0,
+    cloudShift: 0,
+    shootingStars: [],
     snowCover: weather.snow ? 1 : 0,
     fogAnim: weather.fog ? 1 : 0,
     rainbowAnim: weather.rainbow ? 1 : 0,
@@ -336,6 +348,69 @@ export function bellAction(state, action) {
     return { ok: true, weatherOpen: state.weatherOpen };
   }
 
+  if (action.type === 'triggerLightning') {
+    state.lightning.boltSeed += 1;
+    state.lightning.flash = 1.0;
+    state.lightning.xFrac = clamp(Number(action.xFrac ?? 0.5), 0.06, 0.94);
+    state.lightning.targetYFrac = clamp(Number(action.targetYFrac ?? 0.92), 0.16, 0.98);
+    state.lightning.isSpireHit = Boolean(action.spireHit);
+    state.lightning.timer = 3.4 + ((state.lightning.boltSeed * 19) % 40) / 10;
+    if (state.lightning.isSpireHit) {
+      state.weathervaneVel = clamp(state.weathervaneVel + 10.5, -18, 18);
+    }
+    const thunder = {
+      delay: state.lightning.isSpireHit ? 0.14 : 0.28,
+      intensity: state.lightning.isSpireHit ? 1.0 : 0.88,
+    };
+    return { ok: true, spireHit: state.lightning.isSpireHit, thunder };
+  }
+
+  if (action.type === 'triggerGust') {
+    const dir = Number(action.dir) < 0 ? -1 : 1;
+    const strength = clamp(Number(action.strength ?? 1) || 1, 0.3, 1.4);
+    state.windGust = { dir, strength: Math.max(state.windGust.strength, strength) };
+    state.weathervaneVel = clamp(state.weathervaneVel + dir * 8.5 * strength, -18, 18);
+    state.cloudShift += dir * 0.045 * strength;
+    return { ok: true, dir, strength };
+  }
+
+  if (action.type === 'triggerSunPulse') {
+    state.sunPulse = 1.0;
+    state.snowCover = Math.max(0, state.snowCover - 0.16);
+    return { ok: true, snowCover: state.snowCover };
+  }
+
+  if (action.type === 'spawnShootingStar') {
+    const x = clamp(Number(action.xFrac ?? 0.3), 0.08, 0.92);
+    const y = clamp(Number(action.yFrac ?? 0.22), 0.08, 0.52);
+    state.shootingStars.push({
+      x,
+      y,
+      vx: x > 0.5 ? -0.48 : 0.48,
+      vy: 0.24,
+      age: 0,
+      maxAge: 0.85,
+    });
+    if (state.shootingStars.length > 5) state.shootingStars.shift();
+    return { ok: true, count: state.shootingStars.length };
+  }
+
+  if (action.type === 'triggerRainbowSparkle') {
+    state.rainbowGlow = 1.0;
+    return { ok: true };
+  }
+
+  if (action.type === 'shakeRoofSnow') {
+    if (state.snowCover < 0.08) return { ok: false, snowCover: state.snowCover };
+    state.snowCover = Math.max(0, state.snowCover - 0.22);
+    return { ok: true, snowCover: state.snowCover };
+  }
+
+  if (action.type === 'nudgeSnowCover') {
+    state.snowCover = Math.min(1, state.snowCover + 0.06);
+    return { ok: true, snowCover: state.snowCover };
+  }
+
   if (action.type === 'spinWeathervane') {
     state.weathervaneVel = clamp(state.weathervaneVel + 7.5, -18, 18);
     let birdsSpawned = false;
@@ -532,6 +607,27 @@ function stepSingle(state, dt, events) {
   state.weathervaneVel *= Math.exp(-2.6 * dt);
   state.weathervaneAngle += state.weathervaneVel * dt;
 
+  // Gerichtete Windboee abklingen lassen
+  state.windGust.strength *= Math.exp(-1.9 * dt);
+  if (state.windGust.strength < 0.02) state.windGust.strength = 0;
+
+  // Sonnenstrahlen, Regenbogen-Glanz & Sternschnuppen
+  state.sunPulse = Math.max(0, state.sunPulse - dt * 1.35);
+  if (state.sunPulse > 0.05) {
+    state.snowCover = Math.max(0, state.snowCover - dt * 0.24 * state.sunPulse);
+  }
+  state.rainbowGlow = Math.max(0, state.rainbowGlow - dt * 1.25);
+  if (state.shootingStars.length > 0) {
+    const alive = [];
+    for (const st of state.shootingStars) {
+      st.age += dt;
+      st.x += st.vx * dt;
+      st.y += st.vy * dt;
+      if (st.age < st.maxAge) alive.push(st);
+    }
+    state.shootingStars = alive;
+  }
+
   // Weiche Wetter-Uebergaenge
   if (state.weather.snow) {
     state.snowCover = Math.min(1, state.snowCover + dt * 0.22);
@@ -564,6 +660,8 @@ function stepSingle(state, dt, events) {
       state.lightning.boltSeed += 1;
       state.lightning.flash = 1.0;
       state.lightning.xFrac = 0.14 + ((state.lightning.boltSeed * 37) % 72) / 100;
+      state.lightning.targetYFrac = 0.94;
+      state.lightning.isSpireHit = false;
       state.lightning.timer = 3.2 + ((state.lightning.boltSeed * 19) % 45) / 10;
       events.thunderStrikes.push({
         delay: 0.35 + ((state.lightning.boltSeed * 13) % 45) / 100,

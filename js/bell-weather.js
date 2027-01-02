@@ -293,21 +293,150 @@ export function createWeatherRenderer() {
   let hailAlpha = 0;
   let windAlpha = 0;
   let cloudsAlpha = 0;
+  let currentGustSigned = 0;
+
+  const MAX_FOG_SPOTS = 16;
+  const fogClearSpots = [];
+  let fogCanvas = null;
+
+  const MAX_BURSTS = 72;
+  const bursts = [];
+
+  function clearFogAt(nx, ny) {
+    const cx = Math.max(0, Math.min(1, Number(nx) || 0));
+    const cy = Math.max(0, Math.min(1, Number(ny) || 0));
+    for (const sp of fogClearSpots) {
+      if (Math.hypot(sp.x - cx, sp.y - cy) < 0.06) {
+        sp.life = 1.0;
+        sp.x = cx;
+        sp.y = cy;
+        return;
+      }
+    }
+    fogClearSpots.push({ x: cx, y: cy, r: 0.14, life: 1.0 });
+    if (fogClearSpots.length > MAX_FOG_SPOTS) fogClearSpots.shift();
+  }
+
+  function spawnBurst(kind, nx, ny, dir = 1) {
+    const x0 = Math.max(0.02, Math.min(0.98, Number(nx) || 0.5));
+    const y0 = Math.max(0.02, Math.min(0.96, Number(ny) || 0.3));
+    const push = (p) => {
+      bursts.push(p);
+      if (bursts.length > MAX_BURSTS) bursts.shift();
+    };
+
+    if (kind === 'rain' || kind === 'cloud') {
+      const count = kind === 'rain' ? 14 : 10;
+      for (let i = 0; i < count; i += 1) {
+        push({
+          kind,
+          x: x0 + (rand() - 0.5) * 0.12,
+          y: y0 + (rand() - 0.5) * 0.04,
+          vx: (rand() - 0.5) * 0.06 + currentGustSigned * 0.14,
+          vy: 0.65 + rand() * 0.45,
+          r: kind === 'cloud' ? 2.4 : 1.8,
+          age: 0,
+          maxAge: 0.85 + rand() * 0.3,
+          color: '#e0f2fe',
+        });
+      }
+    } else if (kind === 'hail') {
+      for (let i = 0; i < 12; i += 1) {
+        push({
+          kind: 'hail',
+          x: x0 + (rand() - 0.5) * 0.10,
+          y: y0 + (rand() - 0.5) * 0.04,
+          vx: (rand() - 0.5) * 0.12 + currentGustSigned * 0.18,
+          vy: 0.85 + rand() * 0.4,
+          r: 2.6 + rand() * 1.6,
+          age: 0,
+          maxAge: 0.95,
+          bounced: false,
+          color: '#f0f9ff',
+        });
+      }
+    } else if (kind === 'snow') {
+      for (let i = 0; i < 14; i += 1) {
+        push({
+          kind: 'snow',
+          x: x0 + (rand() - 0.5) * 0.14,
+          y: y0 + (rand() - 0.5) * 0.06,
+          vx: (rand() - 0.5) * 0.08 + currentGustSigned * 0.10,
+          vy: 0.12 + rand() * 0.14,
+          r: 2.2 + rand() * 2.5,
+          age: 0,
+          maxAge: 1.8 + rand() * 0.6,
+          color: '#f8fafc',
+        });
+      }
+    } else if (kind === 'avalanche') {
+      for (let i = 0; i < 16; i += 1) {
+        const side = dir >= 0 ? (rand() > 0.35 ? 1 : -1) : (rand() > 0.35 ? -1 : 1);
+        push({
+          kind: 'avalanche',
+          x: x0 + (rand() - 0.5) * 0.08,
+          y: y0 + (rand() - 0.5) * 0.03,
+          vx: side * (0.08 + rand() * 0.16),
+          vy: -0.06 + rand() * 0.12,
+          r: 3.0 + rand() * 3.8,
+          age: 0,
+          maxAge: 1.15 + rand() * 0.4,
+          color: '#f8fafc',
+        });
+      }
+    } else if (kind === 'spark') {
+      for (let i = 0; i < 14; i += 1) {
+        const a = (i / 14) * TAU + rand() * 0.25;
+        const sp = 0.18 + rand() * 0.22;
+        push({
+          kind: 'spark',
+          x: x0,
+          y: y0,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          r: 2.0 + rand() * 2.2,
+          age: 0,
+          maxAge: 0.48 + rand() * 0.18,
+          color: i % 2 === 0 ? '#fef08a' : '#e0f2fe',
+        });
+      }
+    } else if (kind === 'rainbow') {
+      for (let i = 0; i < 12; i += 1) {
+        const a = rand() * TAU;
+        const sp = 0.06 + rand() * 0.14;
+        push({
+          kind: 'rainbow',
+          x: x0 + (rand() - 0.5) * 0.05,
+          y: y0 + (rand() - 0.5) * 0.04,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - 0.04,
+          r: 2.4 + rand() * 2.2,
+          age: 0,
+          maxAge: 0.72 + rand() * 0.25,
+          color: RAINBOW_COLORS[i % RAINBOW_COLORS.length],
+        });
+      }
+    }
+  }
 
   function step(state, rawDt) {
     const dt = Math.max(0, Math.min(0.05, Number(rawDt) || 0));
     const w = state.weather || {};
-    const windFactor = w.wind ? 1 : 0;
+    const gustStrength = state.windGust ? state.windGust.strength : 0;
+    const gustDir = state.windGust ? state.windGust.dir : 1;
+    currentGustSigned = (w.wind ? 1 : 0) + gustDir * gustStrength * 1.45;
+    const windFactor = currentGustSigned;
 
     rainAlpha += ((w.rain ? 1 : 0) - rainAlpha) * Math.min(1, dt * 4.5);
     snowAlpha += ((w.snow ? 1 : 0) - snowAlpha) * Math.min(1, dt * 2.8);
     hailAlpha += ((w.hail ? 1 : 0) - hailAlpha) * Math.min(1, dt * 4.5);
-    windAlpha += ((w.wind ? 1 : 0) - windAlpha) * Math.min(1, dt * 3.5);
+    const windTarget = w.wind ? 1 : Math.min(1, gustStrength * 1.1);
+    windAlpha += (windTarget - windAlpha) * Math.min(1, dt * (windTarget > windAlpha ? 8.0 : 3.2));
     const wantClouds = w.clouds || w.storm || w.rain || w.hail ? 1 : 0;
     cloudsAlpha += (wantClouds - cloudsAlpha) * Math.min(1, dt * 2.6);
 
     if (rainAlpha > 0.01) {
-      const dx = (0.08 + windFactor * 0.52) * dt;
+      const dx = (0.04 * (windFactor >= 0 ? 1 : -1) + windFactor * 0.42) * dt;
       for (const p of rainPool) {
         p.x += dx * p.speed;
         p.y += p.speed * 1.12 * dt;
@@ -320,16 +449,17 @@ export function createWeatherRenderer() {
           p.x = rand();
         }
         if (p.x > 1.08) p.x -= 1.14;
+        if (p.x < -0.08) p.x += 1.14;
       }
     }
 
     if (snowAlpha > 0.01) {
-      const driftX = windFactor * 0.34;
+      const driftX = windFactor * 0.28;
       for (const p of snowPool) {
-        p.phase += dt * (1.8 + windFactor * 2.2);
-        const sway = Math.sin(p.phase) * (0.03 + windFactor * 0.04);
+        p.phase += dt * (1.8 + Math.abs(windFactor) * 2.0);
+        const sway = Math.sin(p.phase) * (0.03 + Math.abs(windFactor) * 0.035);
         p.x += (driftX + sway) * dt;
-        p.y += p.speed * (p.layer ? 1.15 : 0.78) * (1 + windFactor * 0.4) * dt;
+        p.y += p.speed * (p.layer ? 1.15 : 0.78) * (1 + Math.abs(windFactor) * 0.35) * dt;
         if (p.y > 1.04) {
           p.y = -0.04;
           p.x = rand();
@@ -340,7 +470,7 @@ export function createWeatherRenderer() {
     }
 
     if (hailAlpha > 0.01) {
-      const dx = (0.12 + windFactor * 0.56) * dt;
+      const dx = (0.06 * (windFactor >= 0 ? 1 : -1) + windFactor * 0.44) * dt;
       for (const p of hailPool) {
         p.x += dx * p.speed;
         p.y += p.speed * 1.32 * dt;
@@ -353,22 +483,59 @@ export function createWeatherRenderer() {
           p.x = rand();
         }
         if (p.x > 1.08) p.x -= 1.14;
+        if (p.x < -0.08) p.x += 1.14;
       }
     }
 
     if (windAlpha > 0.01) {
+      const wDir = Math.abs(windFactor) > 0.08 ? Math.sign(windFactor) : 1;
+      const boost = 1 + Math.abs(gustStrength) * 0.8;
       for (const s of windStreaks) {
         s.phase += dt * 4.5;
-        s.x += s.speed * dt;
-        if (s.x > 1.25) {
+        s.x += s.speed * wDir * boost * dt;
+        if (wDir >= 0 && s.x > 1.25) {
           s.x = -0.25;
+          s.y = 0.08 + rand() * 0.62;
+        } else if (wDir < 0 && s.x < -0.25) {
+          s.x = 1.25;
           s.y = 0.08 + rand() * 0.62;
         }
       }
     }
+
+    // Nebel-Wischfenster langsam wieder schliessen
+    for (let i = fogClearSpots.length - 1; i >= 0; i -= 1) {
+      fogClearSpots[i].life -= dt * 0.22;
+      if (fogClearSpots[i].life <= 0) fogClearSpots.splice(i, 1);
+    }
+
+    // Lokale Interaktions-Bursts weiterbewegen
+    for (let i = bursts.length - 1; i >= 0; i -= 1) {
+      const b = bursts[i];
+      b.age += dt;
+      if (b.age >= b.maxAge) {
+        bursts.splice(i, 1);
+        continue;
+      }
+      if (b.kind === 'avalanche') {
+        b.vy += 0.95 * dt;
+      } else if (b.kind === 'hail') {
+        b.vy += 0.65 * dt;
+        if (!b.bounced && b.y >= 0.84) {
+          b.bounced = true;
+          b.y = 0.84;
+          b.vy = -Math.abs(b.vy) * 0.52;
+        }
+      } else if (b.kind === 'spark') {
+        b.vx *= Math.exp(-3.2 * dt);
+        b.vy *= Math.exp(-3.2 * dt);
+      }
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+    }
   }
 
-  function drawLightningBolt(ctx, startX, startY, endY, seed, flash) {
+  function drawLightningBolt(ctx, startX, startY, endX, endY, seed, flash) {
     const rng = makeRng(seed * 7919 + 17);
     ctx.save();
     ctx.lineCap = 'round';
@@ -376,11 +543,11 @@ export function createWeatherRenderer() {
 
     const pts = [[startX, startY]];
     const segs = 7;
-    let cx = startX;
     for (let i = 1; i <= segs; i += 1) {
       const t = i / segs;
-      cx += (rng() - 0.5) * 44;
-      pts.push([cx, startY + (endY - startY) * t]);
+      const baseX = startX + (endX - startX) * t;
+      const jitter = i === segs ? 0 : (rng() - 0.5) * 44;
+      pts.push([baseX + jitter, startY + (endY - startY) * t]);
     }
 
     const strokePath = () => {
@@ -408,11 +575,64 @@ export function createWeatherRenderer() {
     ctx.restore();
   }
 
+  function drawSunPulse(ctx, state, sx, sy) {
+    if (!state.sunPulse || state.sunPulse < 0.02) return;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(state.time * 0.65);
+    ctx.globalAlpha *= state.sunPulse * 0.72;
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    const rays = 12;
+    const inner = 28;
+    const outer = 52 + (1 - state.sunPulse) * 26;
+    for (let i = 0; i < rays; i += 1) {
+      const a = (i / rays) * TAU;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      ctx.lineTo(Math.cos(a) * outer, Math.sin(a) * outer);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawShootingStars(ctx, state, w, horizonY) {
+    if (!state.shootingStars || state.shootingStars.length === 0) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const st of state.shootingStars) {
+      const t = st.age / st.maxAge;
+      const alpha = Math.sin(Math.min(1, t) * Math.PI);
+      const sx = st.x * w;
+      const sy = st.y * horizonY;
+      const tailX = sx - st.vx * 110;
+      const tailY = sy - st.vy * 110;
+      const grad = ctx.createLinearGradient(tailX, tailY, sx, sy);
+      grad.addColorStop(0, 'rgba(255, 251, 235, 0)');
+      grad.addColorStop(1, `rgba(255, 251, 235, ${(alpha * 0.95).toFixed(2)})`);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(254, 249, 195, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3.2, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawCloudBank(ctx, state, w, horizonY, stormStrength) {
     if (cloudsAlpha < 0.01) return;
     const isNight = state.timeOfDay === 'night';
     const windSpeed = state.weather.wind ? 32 : 9;
-    const drift = state.time * windSpeed;
+    const span = w + 220;
+    const shiftPx = (state.cloudShift || 0) * span;
+    const drift = (((state.time * windSpeed + shiftPx) % span) + span) % span;
 
     ctx.save();
     ctx.globalAlpha *= cloudsAlpha * 0.94;
@@ -423,7 +643,6 @@ export function createWeatherRenderer() {
       ? (isNight ? '#334155' : '#64748b')
       : (isNight ? '#475569' : '#cbd5e1');
 
-    const span = w + 220;
     const count = 6;
     for (let i = 0; i < count; i += 1) {
       const cx = -110 + ((drift + i * (span / count) + (i % 2) * 28) % span);
@@ -446,7 +665,7 @@ export function createWeatherRenderer() {
     ctx.restore();
   }
 
-  function drawSkyEffects(ctx, state, w, h, horizonY, towerCenterX) {
+  function drawSkyEffects(ctx, state, w, h, horizonY, towerCenterX, spireTipY = horizonY * 0.28) {
     // 1. Regenbogen hoch ueber dem Kirchturm
     if (state.rainbowAnim > 0.01) {
       const isNight = state.timeOfDay === 'night';
@@ -454,13 +673,21 @@ export function createWeatherRenderer() {
       const cx = Math.min(w * 0.56, towerCenterX + w * 0.08);
       const cy = horizonY * 0.92;
       const bandW = Math.max(4, Math.min(8, baseR * 0.042));
+      const glowBoost = state.rainbowGlow || 0;
 
       ctx.save();
-      ctx.globalAlpha *= state.rainbowAnim * (isNight ? 0.36 : 0.62);
+      ctx.globalAlpha *= Math.min(1, state.rainbowAnim * ((isNight ? 0.36 : 0.62) + glowBoost * 0.36));
       ctx.lineCap = 'butt';
+      if (glowBoost > 0.04) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.lineWidth = bandW * RAINBOW_COLORS.length + 12;
+        ctx.beginPath();
+        ctx.arc(cx, cy, baseR - bandW * 3, Math.PI, TAU, false);
+        ctx.stroke();
+      }
       for (let i = 0; i < RAINBOW_COLORS.length; i += 1) {
         ctx.strokeStyle = RAINBOW_COLORS[i];
-        ctx.lineWidth = bandW;
+        ctx.lineWidth = bandW + glowBoost * 1.4;
         ctx.beginPath();
         ctx.arc(cx, cy, baseR - i * (bandW - 0.6), Math.PI, TAU, false);
         ctx.stroke();
@@ -480,7 +707,7 @@ export function createWeatherRenderer() {
     // 3. Dichte Wolkenbank
     drawCloudBank(ctx, state, w, horizonY, state.stormDarkAnim);
 
-    // 4. Gezackter Gewitterblitz hinter dem Turm
+    // 4. Gezackter Gewitterblitz (inkl. Blitzableiter-Treffer an der Spitze)
     if (state.lightning && state.lightning.flash > 0.02) {
       const f = state.lightning.flash;
       ctx.save();
@@ -489,8 +716,22 @@ export function createWeatherRenderer() {
       ctx.fillRect(0, 0, w, horizonY + 30);
       ctx.restore();
 
-      const boltX = w * state.lightning.xFrac;
-      drawLightningBolt(ctx, boltX, horizonY * 0.14, horizonY * 0.95, state.lightning.boltSeed, f);
+      const isSpire = Boolean(state.lightning.isSpireHit);
+      const endX = isSpire ? towerCenterX : w * state.lightning.xFrac;
+      const endY = isSpire ? spireTipY - 14 : h * (state.lightning.targetYFrac || 0.94);
+      const startX = isSpire ? towerCenterX + (state.lightning.boltSeed % 2 === 0 ? 34 : -34) : endX;
+      drawLightningBolt(ctx, startX, horizonY * 0.10, endX, endY, state.lightning.boltSeed, f);
+
+      if (isSpire) {
+        const halo = ctx.createRadialGradient(endX, endY, 2, endX, endY, 44);
+        halo.addColorStop(0, `rgba(255, 251, 235, ${(f * 0.95).toFixed(2)})`);
+        halo.addColorStop(0.45, `rgba(250, 204, 21, ${(f * 0.55).toFixed(2)})`);
+        halo.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(endX, endY, 44, 0, TAU);
+        ctx.fill();
+      }
     }
   }
 
@@ -564,13 +805,10 @@ export function createWeatherRenderer() {
   }
 
   function drawForegroundEffects(ctx, state, w, h, o) {
-    // 1. Nebelschwaden vor Huegeln, Dorf und Turmfuss
+    // 1. Nebelschwaden vor Huegeln, Dorf und Turmfuss (mit Finger freireibbar)
     if (state.fogAnim > 0.01) {
-      ctx.save();
-      ctx.globalAlpha *= state.fogAnim * 0.72;
       const isNight = state.timeOfDay === 'night';
-      const fogColor = isNight ? 'rgba(148, 163, 184, 0.36)' : 'rgba(241, 245, 249, 0.56)';
-      ctx.fillStyle = fogColor;
+      const fogColor = isNight ? 'rgba(148, 163, 184, 0.38)' : 'rgba(241, 245, 249, 0.58)';
       const t = state.time * 12;
       const bands = [
         { y: o.horizonY + 2, rx: w * 0.52, ry: 28, off: 0 },
@@ -578,16 +816,54 @@ export function createWeatherRenderer() {
         { y: o.towerBaseY + 34, rx: w * 0.62, ry: 36, off: 240 },
         { y: h - 22, rx: w * 0.70, ry: 34, off: 60 },
       ];
-      for (const b of bands) {
-        const cx = ((t + b.off) % (w + b.rx)) - b.rx * 0.35;
-        ctx.beginPath();
-        ctx.ellipse(cx, b.y, b.rx, b.ry, 0, 0, TAU);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.ellipse(cx + w * 0.55, b.y + 4, b.rx * 0.85, b.ry * 0.9, 0, 0, TAU);
-        ctx.fill();
+      const drawFogBands = (target) => {
+        target.fillStyle = fogColor;
+        for (const b of bands) {
+          const cx = ((t + b.off) % (w + b.rx)) - b.rx * 0.35;
+          target.beginPath();
+          target.ellipse(cx, b.y, b.rx, b.ry, 0, 0, TAU);
+          target.fill();
+          target.beginPath();
+          target.ellipse(cx + w * 0.55, b.y + 4, b.rx * 0.85, b.ry * 0.9, 0, 0, TAU);
+          target.fill();
+        }
+      };
+
+      if (fogClearSpots.length > 0 && typeof document !== 'undefined') {
+        if (!fogCanvas) fogCanvas = document.createElement('canvas');
+        if (fogCanvas.width !== Math.round(w) || fogCanvas.height !== Math.round(h)) {
+          fogCanvas.width = Math.max(1, Math.round(w));
+          fogCanvas.height = Math.max(1, Math.round(h));
+        }
+        const fctx = fogCanvas.getContext('2d');
+        fctx.clearRect(0, 0, fogCanvas.width, fogCanvas.height);
+        drawFogBands(fctx);
+        fctx.save();
+        fctx.globalCompositeOperation = 'destination-out';
+        for (const sp of fogClearSpots) {
+          const fx = sp.x * fogCanvas.width;
+          const fy = sp.y * fogCanvas.height;
+          const fr = sp.r * Math.max(fogCanvas.width, fogCanvas.height) * (0.6 + 0.4 * sp.life);
+          const g = fctx.createRadialGradient(fx, fy, fr * 0.18, fx, fy, fr);
+          g.addColorStop(0, `rgba(0,0,0,${Math.min(1, sp.life * 1.15).toFixed(2)})`);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          fctx.fillStyle = g;
+          fctx.beginPath();
+          fctx.arc(fx, fy, fr, 0, TAU);
+          fctx.fill();
+        }
+        fctx.restore();
+
+        ctx.save();
+        ctx.globalAlpha *= state.fogAnim * 0.78;
+        ctx.drawImage(fogCanvas, 0, 0, w, h);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.globalAlpha *= state.fogAnim * 0.72;
+        drawFogBands(ctx);
+        ctx.restore();
       }
-      ctx.restore();
     }
 
     // 2. Windboeen-Streifen
@@ -611,7 +887,7 @@ export function createWeatherRenderer() {
 
     // 3. Regentropfen + kleine Aufprall-Spritzer
     if (rainAlpha > 0.01) {
-      const slant = state.weather.wind ? 13 : 2.5;
+      const slant = Math.max(-18, Math.min(18, currentGustSigned * 12 + 1.5));
       ctx.save();
       ctx.globalAlpha *= rainAlpha * 0.68;
       ctx.strokeStyle = state.timeOfDay === 'night' ? '#93c5fd' : '#e0f2fe';
@@ -679,7 +955,33 @@ export function createWeatherRenderer() {
       ctx.restore();
     }
 
-    // 6. Subtiler Blitz-Lichtschimmer auf der Landschaft
+    // 6. Lokale Finger-Bursts (Platzregen, Hagel, Schneelawine, Blitz-Funken, Regenbogen-Glitzer)
+    if (bursts.length > 0) {
+      ctx.save();
+      for (const b of bursts) {
+        const t = b.age / b.maxAge;
+        const alpha = Math.max(0, 1 - t);
+        const bx = b.x * w;
+        const by = b.y * h;
+        ctx.globalAlpha = alpha * (b.kind === 'spark' || b.kind === 'rainbow' ? 0.95 : 0.86);
+        if (b.kind === 'rain' || b.kind === 'cloud') {
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = b.kind === 'cloud' ? 2.2 : 1.9;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + b.vx * 18, by + 14);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.arc(bx, by, b.r * (b.kind === 'spark' ? 1 - t * 0.45 : 1), 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // 7. Subtiler Blitz-Lichtschimmer auf der Landschaft
     if (state.lightning && state.lightning.flash > 0.08) {
       ctx.save();
       ctx.globalAlpha *= state.lightning.flash * 0.16;
@@ -793,6 +1095,10 @@ export function createWeatherRenderer() {
 
   return {
     step,
+    clearFogAt,
+    spawnBurst,
+    drawSunPulse,
+    drawShootingStars,
     drawSkyEffects,
     drawSnowCaps,
     drawForegroundEffects,

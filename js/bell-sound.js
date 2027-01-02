@@ -88,6 +88,7 @@ export function createBellSound(options = {}) {
   let hailGain = null;
   let weatherLoopTargets = { rain: 0, wind: 0, hail: 0 };
   let thunderCount = 0;
+  let fxCount = 0;
   let lastCreak = 0;
   let activeVoices = [];
   let prunedCount = 0;
@@ -600,6 +601,117 @@ export function createBellSound(options = {}) {
     osc.stop(now + 0.14);
   }
 
+  function playGust(strength = 0.8) {
+    if (muted || !ctx || !noiseBuffer || !master) return;
+    fxCount += 1;
+    const now = ctx.currentTime;
+    const s = Math.max(0.3, Math.min(1.3, Number(strength) || 0.8));
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(220, now);
+    bp.frequency.exponentialRampToValueAtTime(560, now + 0.18);
+    bp.frequency.exponentialRampToValueAtTime(190, now + 0.56);
+    bp.Q.value = 2.0;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.11 * s, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
+    src.connect(bp).connect(g).connect(master);
+    src.start(now);
+    src.stop(now + 0.62);
+  }
+
+  function playHailBurst() {
+    if (muted || !ctx || !noiseBuffer || !master) return;
+    fxCount += 1;
+    const now = ctx.currentTime;
+    for (let i = 0; i < 5; i += 1) {
+      const t = now + i * 0.048;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1850 + i * 280, t);
+      osc.frequency.exponentialRampToValueAtTime(920, t + 0.032);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.055, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
+      osc.connect(g).connect(master);
+      osc.start(t);
+      osc.stop(t + 0.05);
+    }
+  }
+
+  const RAINBOW_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 987.77, 1046.5];
+
+  function playRainbowChime(stepIndex = 0) {
+    if (muted || !ctx || !master) return;
+    fxCount += 1;
+    const now = ctx.currentTime;
+    const idx = Math.abs(Math.floor(Number(stepIndex) || 0)) % RAINBOW_SCALE.length;
+    const freq = RAINBOW_SCALE[idx];
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    const over = ctx.createOscillator();
+    over.type = 'sine';
+    over.frequency.setValueAtTime(freq * 2, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.11, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, now);
+    og.gain.exponentialRampToValueAtTime(0.032, now + 0.008);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+    osc.connect(g).connect(master);
+    over.connect(og).connect(master);
+    osc.start(now);
+    osc.stop(now + 0.68);
+    over.start(now);
+    over.stop(now + 0.38);
+  }
+
+  function playSnowSlide() {
+    if (muted || !ctx || !noiseBuffer || !master) return;
+    fxCount += 1;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(950, now);
+    bp.frequency.exponentialRampToValueAtTime(420, now + 0.34);
+    bp.Q.value = 1.2;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.085, now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+    src.connect(bp).connect(g).connect(master);
+    src.start(now);
+    src.stop(now + 0.40);
+  }
+
+  function playSparkle() {
+    if (muted || !ctx || !master) return;
+    fxCount += 1;
+    const now = ctx.currentTime;
+    for (const [freq, delay] of [[1046.5, 0], [1567.98, 0.065]]) {
+      const t = now + delay;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.065, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+      osc.connect(g).connect(master);
+      osc.start(t);
+      osc.stop(t + 0.38);
+    }
+  }
+
   function getDebugMetrics() {
     let rms = 0;
     let peak = 0;
@@ -623,6 +735,7 @@ export function createBellSound(options = {}) {
       view,
       weatherLoops: { ...weatherLoopTargets },
       thunderCount,
+      fxCount,
       filterFreq: louverFilter ? louverFilter.frequency.value : null,
       dryGain: dryGain ? Number(dryGain.gain.value.toFixed(3)) : null,
       wetGain: wetGain ? Number(wetGain.gain.value.toFixed(3)) : null,
@@ -644,6 +757,11 @@ export function createBellSound(options = {}) {
     setView,
     setWeather,
     playThunder,
+    playGust,
+    playHailBurst,
+    playRainbowChime,
+    playSnowSlide,
+    playSparkle,
     playStrike,
     playSwitch,
     playRopePull,
