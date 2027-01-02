@@ -24,11 +24,11 @@ export function createWashSound() {
     limiter.ratio.value = 12;
     master.connect(limiter).connect(ctx.destination);
 
-    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 4), ctx.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
 
-    const noiseLoop = (type, frequency, q) => {
+    const noiseLoop = (type, frequency, q, offsetSec = 0) => {
       const source = ctx.createBufferSource();
       source.buffer = noise;
       source.loop = true;
@@ -39,7 +39,7 @@ export function createWashSound() {
       const gain = ctx.createGain();
       gain.gain.value = 0;
       source.connect(filter).connect(gain).connect(master);
-      source.start();
+      source.start(0, offsetSec);
       return { filter, gain };
     };
 
@@ -55,14 +55,22 @@ export function createWashSound() {
     motor.start();
 
     loops = {
-      water: noiseLoop('bandpass', 1100, 0.8),
-      drain: noiseLoop('bandpass', 420, 6),
-      air: noiseLoop('lowpass', 700, 0.5),
+      water: noiseLoop('bandpass', 1100, 0.8, 0),
+      drain: noiseLoop('bandpass', 420, 6, 1.3),
+      air: noiseLoop('lowpass', 700, 0.5, 2.6),
       motor: { osc: motor, filter: motorFilter, gain: motorGain },
     };
   }
 
   const set = (param, value, time = 0.12) => param.setTargetAtTime(value, ctx.currentTime, time);
+
+  function silenceLoops(time = 0.04) {
+    if (!ctx || !loops) return;
+    set(loops.water.gain.gain, 0, time);
+    set(loops.drain.gain.gain, 0, time);
+    set(loops.air.gain.gain, 0, time);
+    set(loops.motor.gain.gain, 0, time);
+  }
 
   function tone(frequency, duration, { type = 'sine', volume = 0.18, delay = 0, to } = {}) {
     if (!ctx) return;
@@ -102,11 +110,13 @@ export function createWashSound() {
       ctx?.resume?.();
     },
     suspend() {
+      silenceLoops(0.04);
       ctx?.suspend?.();
     },
     setMuted(value) {
       muted = Boolean(value);
       if (master) master.gain.value = muted ? 0 : MASTER;
+      if (muted) silenceLoops(0.03);
     },
     plop: () => tone(420, 0.16, { to: 150, volume: 0.22 }),
     pop: () => tone(520, 0.07, { to: 1150, volume: 0.16 }),

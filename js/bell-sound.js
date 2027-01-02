@@ -86,6 +86,7 @@ export function createBellSound(options = {}) {
   let rainFilter = null;
   let windGain = null;
   let hailGain = null;
+  let hailLfoDepth = null;
   let weatherLoopTargets = { rain: 0, wind: 0, hail: 0 };
   let thunderCount = 0;
   let fxCount = 0;
@@ -155,7 +156,7 @@ export function createBellSound(options = {}) {
     limiter.connect(analyser);
     analyser.connect(ctx.destination);
 
-    noiseBuffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 1.2), ctx.sampleRate);
+    noiseBuffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 4.0), ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
     for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
 
@@ -186,7 +187,7 @@ export function createBellSound(options = {}) {
     rainGain = ctx.createGain();
     rainGain.gain.value = 0;
     rainSrc.connect(rainBp).connect(rainFilter).connect(rainGain).connect(master);
-    rainSrc.start();
+    rainSrc.start(0, 0);
 
     // Wind-/Sturm-Loop mit langsam wanderndem Heulen
     const windSrc = makeLoopSource();
@@ -206,27 +207,29 @@ export function createBellSound(options = {}) {
     windGain = ctx.createGain();
     windGain.gain.value = 0;
     windSrc.connect(windBp).connect(windGain).connect(master);
-    windSrc.start();
+    windSrc.start(0, 1.3);
 
-    // Hagel-Prasseln
+    // Hagel-Prasseln (Modulation vor hailGain, damit hailGain=0 echte Stille garantiert)
     const hailSrc = makeLoopSource();
     const hailBp = ctx.createBiquadFilter();
     hailBp.type = 'bandpass';
     hailBp.frequency.value = 2400;
     hailBp.Q.value = 1.4;
+    const hailModGain = ctx.createGain();
+    hailModGain.gain.value = 1;
     hailGain = ctx.createGain();
     hailGain.gain.value = 0;
     if (typeof ctx.createOscillator === 'function') {
       const hailLfo = ctx.createOscillator();
       hailLfo.type = 'triangle';
       hailLfo.frequency.value = 14;
-      const hailLfoDepth = ctx.createGain();
-      hailLfoDepth.gain.value = 0.012;
-      hailLfo.connect(hailLfoDepth).connect(hailGain.gain);
+      hailLfoDepth = ctx.createGain();
+      hailLfoDepth.gain.value = 0;
+      hailLfo.connect(hailLfoDepth).connect(hailModGain.gain);
       hailLfo.start();
     }
-    hailSrc.connect(hailBp).connect(hailGain).connect(master);
-    hailSrc.start();
+    hailSrc.connect(hailBp).connect(hailModGain).connect(hailGain).connect(master);
+    hailSrc.start(0, 2.7);
   }
 
   function applyWeatherLoops() {
@@ -242,6 +245,7 @@ export function createBellSound(options = {}) {
     rainGain?.gain?.setTargetAtTime(rainTarget, now, 0.25);
     windGain?.gain?.setTargetAtTime(windTarget, now, 0.25);
     hailGain?.gain?.setTargetAtTime(hailTarget, now, 0.22);
+    hailLfoDepth?.gain?.setTargetAtTime(weather.hail ? 0.3 : 0, now, 0.15);
     rainFilter?.frequency?.setTargetAtTime(out ? 3200 : louversOpen ? 1400 : 880, now, 0.16);
   }
 

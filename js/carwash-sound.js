@@ -50,14 +50,14 @@ export function createCarwashSound({ AudioContextClass = null } = {}) {
     interiorFilter.connect(limiter);
     limiter.connect(ctx.destination);
 
-    const len = Math.max(1, Math.floor(ctx.sampleRate * 2));
+    const len = Math.max(1, Math.floor(ctx.sampleRate * 4));
     noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
     const ch = noiseBuffer.getChannelData(0);
     for (let i = 0; i < ch.length; i += 1) {
       ch[i] = Math.random() * 2 - 1;
     }
 
-    const createNoiseLoop = (type, freq, q) => {
+    const createNoiseLoop = (type, freq, q, offsetSec = 0) => {
       const source = ctx.createBufferSource();
       source.buffer = noiseBuffer;
       source.loop = true;
@@ -70,7 +70,7 @@ export function createCarwashSound({ AudioContextClass = null } = {}) {
       source.connect(filter);
       filter.connect(gain);
       gain.connect(master);
-      source.start();
+      source.start(0, offsetSec);
       return { source, filter, gain };
     };
 
@@ -97,11 +97,11 @@ export function createCarwashSound({ AudioContextClass = null } = {}) {
     dryerHum.start();
 
     loops = {
-      spray: createNoiseLoop('bandpass', 2200, 0.9),
-      foam: createNoiseLoop('bandpass', 780, 1.2),
-      bristle: createNoiseLoop('bandpass', 520, 0.8),
+      spray: createNoiseLoop('bandpass', 2200, 0.9, 0),
+      foam: createNoiseLoop('bandpass', 780, 1.2, 1.0),
+      bristle: createNoiseLoop('bandpass', 520, 0.8, 2.0),
       brushMotor: { osc: brushMotor, filter: brushMotorFilter, gain: brushMotorGain },
-      dryerNoise: createNoiseLoop('bandpass', 620, 0.6),
+      dryerNoise: createNoiseLoop('bandpass', 620, 0.6, 3.0),
       dryerHum: { osc: dryerHum, gain: dryerHumGain },
     };
 

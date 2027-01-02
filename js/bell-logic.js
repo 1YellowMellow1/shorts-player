@@ -388,14 +388,11 @@ export function bellAction(state, action) {
   if (action.type === 'clearWeather') {
     for (const id of WEATHER_TYPES) state.weather[id] = false;
     state.lightning.flash = 0;
+    state.weatherOpen = false;
     return { ok: true };
   }
 
   if (action.type === 'toggleWeatherPanel') {
-    if (state.view !== 'outside') {
-      state.weatherOpen = false;
-      return { ok: false, weatherOpen: false };
-    }
     state.weatherOpen = !state.weatherOpen;
     if (state.weatherOpen) state.seasonOpen = false;
     return { ok: true, weatherOpen: state.weatherOpen };

@@ -283,8 +283,8 @@ const EXTERIOR_PALETTES = {
 
 function buildViewIcon(view) {
   const svg = svgEl('svg', { viewBox: '0 0 24 24', class: 'bell-top-svg', 'aria-hidden': 'true' });
-  if (view === 'outside') {
-    // Glocken-Symbol: zurueck in die Glockenstube
+  if (view === 'inside') {
+    // Glocken-Symbol: aktuell in der Glockenstube (innen)
     svgEl('rect', { x: 8.5, y: 3.5, width: 7, height: 2.6, rx: 1.2, fill: '#7c4a21' }, svg);
     svgEl('path', {
       d: 'M12 6.2 C8.4 6.2 7.4 9.5 7.1 13.6 L4.8 17.6 H19.2 L16.9 13.6 C16.6 9.5 15.6 6.2 12 6.2 Z',
@@ -295,7 +295,7 @@ function buildViewIcon(view) {
     }, svg);
     svgEl('circle', { cx: 12, cy: 19.6, r: 2, fill: '#334155' }, svg);
   } else {
-    // Kirchturm-Silhouette: nach draussen in die Ferne
+    // Kirchturm-Silhouette: aktuell in der Außenansicht
     svgEl('path', {
       d: 'M12 2.5 L8.5 9.2 H15.5 Z',
       fill: 'currentColor',
@@ -551,6 +551,8 @@ export function createBellGame({
   const seasonButtons = {};
   const holidayButtons = {};
   let pealBtn = null;
+  let clearHolidayBtn = null;
+  let clearWeatherBtn = null;
 
   function renderSeasonPanel() {
     if (!seasonPanel) return;
@@ -577,8 +579,9 @@ export function createBellGame({
       btn.appendChild(buildSeasonIcon(spec.id));
       btn.addEventListener('click', () => {
         sound.resume();
+        const changed = state.season !== spec.id;
         const res = bellAction(state, { type: 'setSeason', season: spec.id });
-        if (res.ok) {
+        if (res.ok && changed) {
           outsideStaticLayerKey = '';
           staticLayerKey = '';
           sound.playSwitch(true);
@@ -602,6 +605,7 @@ export function createBellGame({
     clearHolBtn.setAttribute('aria-label', 'Feiertag ausschalten');
     clearHolBtn.appendChild(buildClearHolidayIcon());
     clearHolBtn.addEventListener('click', () => {
+      if (!state.holiday || state.holiday === 'none') return;
       sound.resume();
       const res = bellAction(state, { type: 'setHoliday', holiday: 'none' });
       if (res.ok) {
@@ -611,6 +615,7 @@ export function createBellGame({
       }
       updateSeasonUI();
     });
+    clearHolidayBtn = clearHolBtn;
     seasonRow.appendChild(clearHolBtn);
 
     const holGrid = document.createElement('div');
@@ -667,6 +672,9 @@ export function createBellGame({
       seasonPanel.classList.toggle('hidden', !state.seasonOpen);
       seasonPanel.classList.toggle('is-inside', isInside);
     }
+    if (clearHolidayBtn) {
+      clearHolidayBtn.disabled = !hasHoliday;
+    }
     for (const spec of SEASON_SPECS) {
       const btn = seasonButtons[spec.id];
       if (!btn) continue;
@@ -701,6 +709,7 @@ export function createBellGame({
     clearBtn.setAttribute('aria-label', 'Alle Wetter ausschalten');
     clearBtn.appendChild(buildClearWeatherIcon());
     clearBtn.addEventListener('click', () => {
+      if (!hasAnyWeather()) return;
       sound.resume();
       bellAction(state, { type: 'clearWeather' });
       sound.setWeather(state.weather);
@@ -710,7 +719,24 @@ export function createBellGame({
       diagnostics?.recordEvent('bell', 'action', { action: 'clearWeather' });
       updateWeatherUI();
     });
-    head.appendChild(clearBtn);
+    clearWeatherBtn = clearBtn;
+
+    const closeWeatherBtn = document.createElement('button');
+    closeWeatherBtn.type = 'button';
+    closeWeatherBtn.id = 'bell-weather-close';
+    closeWeatherBtn.className = 'bell-weather-close';
+    closeWeatherBtn.setAttribute('aria-label', 'Wetter-Steuerung schließen');
+    const closeSvg = svgEl('svg', { viewBox: '0 0 24 24', class: 'bell-weather-clear-svg', 'aria-hidden': 'true' });
+    svgEl('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': 2.6, 'stroke-linecap': 'round', d: 'M6 6l12 12M18 6L6 18' }, closeSvg);
+    closeWeatherBtn.appendChild(closeSvg);
+    closeWeatherBtn.addEventListener('click', () => {
+      sound.resume();
+      bellAction(state, { type: 'closePanels' });
+      sound.playSwitch(false);
+      updateWeatherUI();
+      updateSeasonUI();
+    });
+    head.append(clearBtn, closeWeatherBtn);
 
     const grid = document.createElement('div');
     grid.className = 'bell-weather-grid';
@@ -755,15 +781,20 @@ export function createBellGame({
     const any = hasAnyWeather();
 
     if (weatherToggleBtn) {
-      weatherToggleBtn.classList.toggle('hidden', !isOutside);
+      weatherToggleBtn.classList.remove('hidden');
       weatherToggleBtn.classList.toggle('has-active', any);
-      weatherToggleBtn.setAttribute('aria-pressed', String(isOutside && state.weatherOpen));
+      weatherToggleBtn.setAttribute('aria-pressed', String(state.weatherOpen));
       weatherToggleBtn.textContent = '';
       weatherToggleBtn.appendChild(buildWeatherToggleIcon(any));
     }
 
     if (weatherPanel) {
-      weatherPanel.classList.toggle('hidden', !isOutside || !state.weatherOpen);
+      weatherPanel.classList.toggle('hidden', !state.weatherOpen);
+      weatherPanel.classList.toggle('is-inside', !isOutside);
+    }
+
+    if (clearWeatherBtn) {
+      clearWeatherBtn.disabled = !any;
     }
 
     for (const spec of WEATHER_SPECS) {
@@ -927,6 +958,7 @@ export function createBellGame({
     sound.setWeather(state.weather);
     muteOn.classList.toggle('hidden', muted);
     muteOff.classList.toggle('hidden', !muted);
+    muteBtn.setAttribute('aria-pressed', String(muted));
     muteBtn.setAttribute('aria-label', muted ? 'Ton einschalten' : 'Ton ausschalten');
     updateWeatherUI();
     updateSeasonUI();
@@ -3137,8 +3169,14 @@ export function createBellGame({
     if (state.snowCover >= 0.12 && (onTowerRoof || onNaveRoof)) {
       return { kind: 'roofSnow' };
     }
-    // 4. Schallluken / Glockenstube (stoesst die jeweilige Glocke direkt an)
-    if (pt.y >= o.belfryTopY - 6 && pt.y <= o.belfryBottomY + 4 && pt.x >= o.towerLeft - 8 && pt.x <= o.towerRight + 8) {
+    // 4. Schallluken / Glockenstube (nur bei offenen Luken anstoßbar)
+    if (
+      state.louversOpen &&
+      pt.y >= o.belfryTopY - 6 &&
+      pt.y <= o.belfryBottomY + 4 &&
+      pt.x >= o.towerLeft - 8 &&
+      pt.x <= o.towerRight + 8
+    ) {
       for (const id of ['mid', 'big', 'small']) {
         const a = o.arches[id];
         if (pt.x >= a.x - 4 && pt.x <= a.x + a.w + 4) {
@@ -3155,8 +3193,13 @@ export function createBellGame({
     ) {
       return { kind: 'lamp' };
     }
-    // 6. Sonne (Tag/Morgen/Abend)
-    if (state.timeOfDay !== 'night' && Math.hypot(pt.x - o.sunX, pt.y - o.sunY(state.timeOfDay)) <= 38) {
+    // 6. Sonne (nur tagsüber/morgens/abends bei nicht verdecktem Himmel)
+    if (
+      state.timeOfDay !== 'night' &&
+      state.stormDarkAnim < 0.35 &&
+      state.fogAnim < 0.45 &&
+      Math.hypot(pt.x - o.sunX, pt.y - o.sunY(state.timeOfDay)) <= 38
+    ) {
       return { kind: 'sun' };
     }
     // 7. Regenbogen
@@ -3175,7 +3218,16 @@ export function createBellGame({
     if (Math.hypot(pt.x - layout.clockX, pt.y - layout.clockY) <= layout.clockR + 14) {
       return { kind: 'clock' };
     }
-    // 2. Seil-Quasten (großzügige Touch-Hitbox)
+    // 2. Glocken direkt antippen (VOR Seil-Trefferprüfung, damit die große Glocke auf Etage 2 sofort reagiert)
+    for (const spec of BELLS) {
+      const b = layout.bells[spec.id];
+      const cx = b.px;
+      const cy = b.py + b.bellH * 0.45;
+      if (Math.abs(pt.x - cx) <= b.bellW * 0.62 && Math.abs(pt.y - cy) <= b.bellH * 0.62) {
+        return { kind: 'bell', bellId: spec.id };
+      }
+    }
+    // 3. Seil-Quasten (großzügige Touch-Hitbox)
     let bestRope = null;
     let bestDist = 40;
     for (const spec of BELLS) {
@@ -3188,24 +3240,30 @@ export function createBellGame({
         }
       }
     }
-    if (bestRope && pt.y >= layout.beamY + 95 * layout.bellScale) {
-      return { kind: 'rope', bellId: bestRope };
-    }
-    // 3. Glocken direkt antippen/wischen
-    for (const spec of BELLS) {
-      const b = layout.bells[spec.id];
-      const cx = b.px;
-      const cy = b.py + b.bellH * 0.45;
-      if (Math.abs(pt.x - cx) <= b.bellW * 0.62 && Math.abs(pt.y - cy) <= b.bellH * 0.62) {
-        return { kind: 'bell', bellId: spec.id };
+    if (bestRope) return { kind: 'rope', bellId: bestRope };
+    // 4. Bogenfenster innen für interaktive Feiertage (Silvester-Feuerwerk & Karneval-Konfetti)
+    if (state.holiday === 'newyear' || state.holiday === 'carnival') {
+      const arch = getArchBounds();
+      if (
+        pt.x >= arch.winX &&
+        pt.x <= arch.winX + arch.winW &&
+        pt.y >= arch.winTop &&
+        pt.y <= arch.winTop + arch.winH
+      ) {
+        return { kind: 'insideFestive' };
       }
     }
-    if (bestRope) return { kind: 'rope', bellId: bestRope };
     return null;
   }
 
   canvas.addEventListener('pointerdown', (event) => {
     if (!open || activeDrag) return;
+    if (state.weatherOpen || state.seasonOpen) {
+      bellAction(state, { type: 'closePanels' });
+      updateWeatherUI();
+      updateSeasonUI();
+      return;
+    }
     sound.resume();
     const pt = toStagePoint(event);
 
@@ -3234,6 +3292,22 @@ export function createBellGame({
 
     const hit = hitTest(pt);
     if (!hit) return;
+
+    if (hit.kind === 'insideFestive') {
+      if (state.holiday === 'newyear') {
+        const arch = getArchBounds();
+        const nx = Math.max(0.08, Math.min(0.92, (pt.x - arch.winX) / arch.winW));
+        const ny = Math.max(0.08, Math.min(0.65, (pt.y - arch.winTop) / arch.winH));
+        festiveRenderer.spawnFirework(nx, ny);
+        sound.playFirework();
+        diagnostics?.incrementStat('bell', 'actions');
+      } else if (state.holiday === 'carnival') {
+        festiveRenderer.spawnConfettiBurst(pt.x / width, pt.y / height, 22);
+        sound.playSparkle();
+        diagnostics?.incrementStat('bell', 'actions');
+      }
+      return;
+    }
 
     try {
       canvas.setPointerCapture(event.pointerId);
