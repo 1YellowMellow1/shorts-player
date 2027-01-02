@@ -20,6 +20,28 @@ import {
   buildClearWeatherIcon,
   createWeatherRenderer,
 } from './bell-weather.js';
+import {
+  createRng,
+  createQualityController,
+  bakeBellSprite,
+  createBellSprites,
+  paintStoneWall,
+  paintTimberFrame,
+  paintSlateShingles,
+  paintHalfTimberHouse,
+  paintWindowTracery,
+  paintCourtyardDetails,
+} from './bell-art.js';
+import {
+  SEASON_SPECS,
+  HOLIDAY_SPECS,
+  getSeasonalExteriorPalette,
+  buildSeasonToggleIcon,
+  buildSeasonIcon,
+  buildHolidayIcon,
+  buildClearHolidayIcon,
+  createFestiveRenderer,
+} from './bell-festive.js';
 
 const PREFS_KEY = 'shorts_player_bell_prefs_v1';
 const TAU = Math.PI * 2;
@@ -46,6 +68,8 @@ function savePrefs(state) {
         louversOpen: state.louversOpen,
         view: state.view,
         weather: state.weather,
+        season: state.season,
+        holiday: state.holiday,
       })
     );
   } catch {
@@ -410,6 +434,8 @@ export function createBellGame({
   const dock = root.querySelector('#bell-dock');
   const weatherToggleBtn = root.querySelector('#bell-weather-toggle');
   const weatherPanel = root.querySelector('#bell-weather-panel');
+  const seasonToggleBtn = root.querySelector('#bell-season-toggle');
+  const seasonPanel = root.querySelector('#bell-season-panel');
   const closeBtn = root.querySelector('#bell-close');
   const viewBtn = root.querySelector('#bell-view');
   const timeBtn = root.querySelector('#bell-time');
@@ -421,7 +447,85 @@ export function createBellGame({
 
   const sound = createBellSound();
   const state = createBellState(loadPrefs());
-  const weatherRenderer = createWeatherRenderer();
+  const sprites = createBellSprites();
+  const weatherRenderer = createWeatherRenderer(sprites);
+  const festiveRenderer = createFestiveRenderer();
+  const quality = createQualityController(2);
+  const bellSpriteCache = new Map();
+  let lastBakeTotalMs = 0;
+
+  // Feste Partikel-Pools (keine Allokationen im Render-Loop)
+  const fxRng = createRng(0x7c41d3);
+  const MAX_DUST = 24;
+  const dustPool = Array.from({ length: MAX_DUST }, () => ({
+    x: fxRng(),
+    y: fxRng(),
+    r: 2.6 + fxRng() * 4.2,
+    vx: (fxRng() - 0.5) * 0.014,
+    vy: -0.008 - fxRng() * 0.014,
+    phase: fxRng() * TAU,
+    excite: 0,
+  }));
+
+  const MAX_SPARKS = 32;
+  const sparks = [];
+
+  const MAX_SMOKE = 24;
+  const smokePool = [];
+  let smokeTimer = 0;
+
+  const MAX_LEAVES = 16;
+  const leafPool = [];
+  let leafTimer = 0;
+
+  function spawnBellSparks(bellId, side, strength) {
+    const bLayout = layout?.bells?.[bellId];
+    if (!bLayout) return;
+    const bell = state.bells[bellId];
+    const cx = bLayout.px - Math.sin(bell.angle) * bLayout.bellH * 0.72 + side * bLayout.bellW * 0.36;
+    const cy = bLayout.py + Math.cos(bell.angle) * bLayout.bellH * 0.76;
+    const count = Math.round(5 + strength * 6);
+    for (let i = 0; i < count; i += 1) {
+      const a = (side >= 0 ? -0.35 : Math.PI - 0.35) + (fxRng() - 0.5) * 1.9;
+      const spd = 48 + fxRng() * 110 * strength;
+      sparks.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 24,
+        size: 8 + fxRng() * 12,
+        age: 0,
+        maxAge: 0.35 + fxRng() * 0.25,
+      });
+      if (sparks.length > MAX_SPARKS) sparks.shift();
+    }
+    // Staub in den Lichtstrahlen kurz aufwirbeln
+    for (const d of dustPool) {
+      d.excite = Math.min(1, d.excite + 0.55 * strength);
+    }
+  }
+
+  function getBellSprite(bLayout) {
+    const qDpr = Math.min(2, Math.max(1, dpr));
+    const key = `${bLayout.id}:${Math.round(bLayout.bellW)}x${Math.round(bLayout.bellH)}:${qDpr.toFixed(2)}`;
+    const hit = bellSpriteCache.get(key);
+    if (hit) return hit;
+    const seed = bLayout.id === 'big' ? 101 : bLayout.id === 'mid' ? 202 : 303;
+    const sp = bakeBellSprite(bLayout.bellW, bLayout.bellH, qDpr, seed);
+    bellSpriteCache.set(key, sp);
+    lastBakeTotalMs = sp.bakeMs;
+    quality.setLastBakeMs(lastBakeTotalMs);
+    if (bellSpriteCache.size > 9) {
+      const firstKey = bellSpriteCache.keys().next().value;
+      bellSpriteCache.delete(firstKey);
+    }
+    return sp;
+  }
+
+  function updatePerfWindow() {
+    if (typeof window === 'undefined') return;
+    window.__bellPerf = quality.getSnapshot();
+  }
 
   let open = false;
   let ignoringBackPop = false;
@@ -438,12 +542,142 @@ export function createBellGame({
   let transitionCanvas = null;
   let dockRendered = false;
   let weatherRendered = false;
+  let seasonRendered = false;
   let activeDrag = null;
   let introWiggleTime = 0;
 
   const motorButtons = {};
   const weatherButtons = {};
+  const seasonButtons = {};
+  const holidayButtons = {};
   let pealBtn = null;
+
+  function renderSeasonPanel() {
+    if (!seasonPanel) return;
+    if (seasonRendered) {
+      updateSeasonUI();
+      return;
+    }
+    seasonRendered = true;
+    seasonPanel.textContent = '';
+
+    const seasonRow = document.createElement('div');
+    seasonRow.className = 'bell-season-row';
+    for (const spec of SEASON_SPECS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bell-season-btn';
+      btn.dataset.season = spec.id;
+      btn.setAttribute('aria-pressed', String(state.season === spec.id));
+      btn.setAttribute('aria-label', `Jahreszeit ${spec.label}`);
+      const led = document.createElement('span');
+      led.className = 'bell-led';
+      led.setAttribute('aria-hidden', 'true');
+      btn.appendChild(led);
+      btn.appendChild(buildSeasonIcon(spec.id));
+      btn.addEventListener('click', () => {
+        sound.resume();
+        const res = bellAction(state, { type: 'setSeason', season: spec.id });
+        if (res.ok) {
+          outsideStaticLayerKey = '';
+          staticLayerKey = '';
+          sound.playSwitch(true);
+          savePrefs(state);
+          diagnostics?.incrementStat('bell', 'actions');
+          diagnostics?.recordEvent('bell', 'action', { action: 'setSeason', season: res.season });
+        }
+        updateSeasonUI();
+      });
+      seasonButtons[spec.id] = btn;
+      seasonRow.appendChild(btn);
+    }
+
+    const divider = document.createElement('div');
+    divider.className = 'bell-season-divider';
+
+    const clearHolBtn = document.createElement('button');
+    clearHolBtn.type = 'button';
+    clearHolBtn.id = 'bell-holiday-clear';
+    clearHolBtn.className = 'bell-holiday-clear';
+    clearHolBtn.setAttribute('aria-label', 'Feiertag ausschalten');
+    clearHolBtn.appendChild(buildClearHolidayIcon());
+    clearHolBtn.addEventListener('click', () => {
+      sound.resume();
+      const res = bellAction(state, { type: 'setHoliday', holiday: 'none' });
+      if (res.ok) {
+        sound.playSwitch(false);
+        savePrefs(state);
+        diagnostics?.incrementStat('bell', 'actions');
+      }
+      updateSeasonUI();
+    });
+    seasonRow.appendChild(clearHolBtn);
+
+    const holGrid = document.createElement('div');
+    holGrid.className = 'bell-holiday-grid';
+    for (const spec of HOLIDAY_SPECS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bell-holiday-btn';
+      btn.dataset.holiday = spec.id;
+      btn.setAttribute('aria-pressed', String(state.holiday === spec.id));
+      btn.setAttribute('aria-label', `Feiertag ${spec.label}`);
+      const led = document.createElement('span');
+      led.className = 'bell-led';
+      led.setAttribute('aria-hidden', 'true');
+      btn.appendChild(led);
+      btn.appendChild(buildHolidayIcon(spec.id));
+      btn.addEventListener('click', () => {
+        sound.resume();
+        const res = bellAction(state, { type: 'setHoliday', holiday: spec.id });
+        if (res.ok) {
+          sound.playSwitch(res.holiday !== 'none');
+          if (res.holiday === 'carnival') {
+            festiveRenderer.spawnConfettiBurst(0.5, 0.25, 24);
+          } else if (res.holiday === 'newyear') {
+            festiveRenderer.spawnFirework(0.5, 0.26);
+            sound.playFirework();
+          }
+          savePrefs(state);
+          diagnostics?.incrementStat('bell', 'actions');
+          diagnostics?.recordEvent('bell', 'action', { action: 'setHoliday', holiday: res.holiday });
+        }
+        updateSeasonUI();
+      });
+      holidayButtons[spec.id] = btn;
+      holGrid.appendChild(btn);
+    }
+
+    seasonPanel.append(seasonRow, divider, holGrid);
+    updateSeasonUI();
+  }
+
+  function updateSeasonUI() {
+    const isInside = state.view !== 'outside';
+    const hasHoliday = state.holiday && state.holiday !== 'none';
+
+    if (seasonToggleBtn) {
+      seasonToggleBtn.classList.toggle('is-inside', isInside);
+      seasonToggleBtn.classList.toggle('has-holiday', hasHoliday);
+      seasonToggleBtn.setAttribute('aria-pressed', String(state.seasonOpen));
+      seasonToggleBtn.textContent = '';
+      seasonToggleBtn.appendChild(buildSeasonToggleIcon(state.season, state.holiday));
+    }
+    if (seasonPanel) {
+      seasonPanel.classList.toggle('hidden', !state.seasonOpen);
+      seasonPanel.classList.toggle('is-inside', isInside);
+    }
+    for (const spec of SEASON_SPECS) {
+      const btn = seasonButtons[spec.id];
+      if (!btn) continue;
+      btn.setAttribute('aria-pressed', String(state.season === spec.id));
+    }
+    for (const spec of HOLIDAY_SPECS) {
+      const btn = holidayButtons[spec.id];
+      if (!btn) continue;
+      btn.setAttribute('aria-pressed', String(state.holiday === spec.id));
+    }
+  }
 
   function hasAnyWeather() {
     return WEATHER_TYPES.some((id) => state.weather[id]);
@@ -695,6 +929,7 @@ export function createBellGame({
     muteOff.classList.toggle('hidden', !muted);
     muteBtn.setAttribute('aria-label', muted ? 'Ton einschalten' : 'Ton ausschalten');
     updateWeatherUI();
+    updateSeasonUI();
   }
 
   function computeLayout() {
@@ -928,13 +1163,23 @@ export function createBellGame({
     const rect = stage.getBoundingClientRect();
     width = Math.max(1, rect.width);
     height = Math.max(1, rect.height);
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const tier = quality.getTier();
+    dpr = Math.min(window.devicePixelRatio || 1, tier.maxDpr);
+    quality.setActiveDpr(dpr);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     computeLayout();
     staticLayerKey = '';
     outsideStaticLayerKey = '';
+    // Alle 3 Glocken einmal sauber vorbacken und Zeit messen
+    const tBake = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    for (const spec of BELLS) {
+      if (layout?.bells?.[spec.id]) getBellSprite(layout.bells[spec.id]);
+    }
+    lastBakeTotalMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tBake;
+    quality.setLastBakeMs(lastBakeTotalMs);
+    updatePerfWindow();
     draw();
   }
 
@@ -989,40 +1234,75 @@ export function createBellGame({
       ctx.fill();
     }
 
-    // Sanft ziehende Wolken
-    const drift = (state.time * 9) % (archW + 140);
+    // Weiche Wolken-Sprites statt harter Kreis-Boegen
+    const drift = (state.time * (state.weather.wind ? 22 : 8)) % (archW + 220);
+    const cloudSprite = state.weather.storm
+      ? sprites.clouds[2]
+      : state.timeOfDay === 'night' || state.weather.clouds || state.weather.rain
+        ? sprites.clouds[1]
+        : sprites.clouds[0];
+    ctx.save();
+    ctx.globalAlpha = state.timeOfDay === 'night' ? 0.34 : state.timeOfDay === 'evening' ? 0.72 : 0.90;
     const drawCloud = (cx, cy, s) => {
-      ctx.fillStyle = pal.cloudColor;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 14 * s, 0, TAU);
-      ctx.arc(cx + 15 * s, cy - 6 * s, 17 * s, 0, TAU);
-      ctx.arc(cx + 32 * s, cy, 13 * s, 0, TAU);
-      ctx.fill();
+      const cw = 132 * s;
+      const ch = 66 * s;
+      ctx.drawImage(cloudSprite, cx - cw * 0.5, cy - ch * 0.5, cw, ch);
     };
-    drawCloud(archX - 60 + ((drift) % (archW + 140)), archY + archH * 0.24, 1.0);
-    drawCloud(archX - 80 + ((drift + archW * 0.52) % (archW + 160)), archY + archH * 0.40, 0.82);
+    drawCloud(archX - 70 + (drift % (archW + 220)), archY + archH * 0.24, 1.0);
+    drawCloud(archX - 90 + ((drift + archW * 0.52) % (archW + 220)), archY + archH * 0.40, 0.82);
+    ctx.restore();
 
-    // Fliegende Turmvögel / Tauben
+    // Plastischere Turmvoegel / Tauben mit Koerper und Schwanzfaecher
     for (const b of state.birds) {
       const bx = archX + b.x * archW;
       const by = archY + b.y * archH;
-      const flap = Math.sin(b.wingPhase) * 7 * b.scale;
-      ctx.strokeStyle = state.timeOfDay === 'night' ? '#cbd5e1' : '#1e293b';
-      ctx.lineWidth = 2.2 * b.scale;
+      const flap = Math.sin(b.wingPhase) * 7.5 * b.scale;
+      const s = b.scale;
+      const birdCol = state.timeOfDay === 'night' ? '#cbd5e1' : '#1e293b';
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.fillStyle = birdCol;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 5.2 * s, 2.3 * s, 0, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-4 * s, 0);
+      ctx.lineTo(-9.5 * s, -2 * s);
+      ctx.lineTo(-9.5 * s, 2.2 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = birdCol;
+      ctx.lineWidth = 2.1 * s;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(bx - 11 * b.scale, by + flap * 0.5);
-      ctx.quadraticCurveTo(bx - 4 * b.scale, by - 5 * b.scale - flap * 0.6, bx, by);
-      ctx.quadraticCurveTo(bx + 4 * b.scale, by - 5 * b.scale - flap * 0.6, bx + 11 * b.scale, by + flap * 0.5);
+      ctx.moveTo(-2 * s, -1 * s);
+      ctx.quadraticCurveTo(-5 * s, -5.5 * s - flap * 0.55, -11.5 * s, -1 * s + flap * 0.55);
+      ctx.moveTo(2 * s, -1 * s);
+      ctx.quadraticCurveTo(5 * s, -5.5 * s - flap * 0.55, 11.5 * s, -1 * s + flap * 0.55);
       ctx.stroke();
+      ctx.restore();
     }
 
-    // Ferne Hügel / Dächer am unteren Fensterrand
-    ctx.fillStyle = state.timeOfDay === 'night' ? '#101827' : state.timeOfDay === 'evening' ? '#4a2b3f' : '#557b65';
+    // Ferne Hügel / Dächer am unteren Fensterrand (reagieren auf alle 4 Jahreszeiten!)
+    const hillPal = getSeasonalExteriorPalette(
+      EXTERIOR_PALETTES[state.timeOfDay] || EXTERIOR_PALETTES.day,
+      state.season,
+      state.timeOfDay
+    );
+    ctx.fillStyle = hillPal.midHill;
     ctx.beginPath();
     ctx.moveTo(archX, archY + archH);
-    ctx.quadraticCurveTo(archX + archW * 0.22, archY + archH * 0.72, archX + archW * 0.48, archY + archH * 0.84);
-    ctx.quadraticCurveTo(archX + archW * 0.76, archY + archH * 0.68, archX + archW, archY + archH * 0.80);
+    ctx.quadraticCurveTo(archX + archW * 0.22, archY + archH * 0.70, archX + archW * 0.50, archY + archH * 0.82);
+    ctx.quadraticCurveTo(archX + archW * 0.78, archY + archH * 0.66, archX + archW, archY + archH * 0.78);
+    ctx.lineTo(archX + archW, archY + archH);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = hillPal.nearHill;
+    ctx.beginPath();
+    ctx.moveTo(archX, archY + archH);
+    ctx.quadraticCurveTo(archX + archW * 0.26, archY + archH * 0.82, archX + archW * 0.54, archY + archH * 0.89);
+    ctx.quadraticCurveTo(archX + archW * 0.82, archY + archH * 0.78, archX + archW, archY + archH * 0.86);
     ctx.lineTo(archX + archW, archY + archH);
     ctx.closePath();
     ctx.fill();
@@ -1082,93 +1362,83 @@ export function createBellGame({
     sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     sctx.clearRect(0, 0, width, height);
 
-    const { w, h, archCenterX, archW, archLeft, floorY } = layout;
+    const { w, h, floorY } = layout;
     const arch = getArchBounds();
-
-    // Grundwand aus warmem Naturstein
-    const wallGrad = sctx.createLinearGradient(0, 0, w, h);
-    wallGrad.addColorStop(0, '#5a4e43');
-    wallGrad.addColorStop(0.45, '#6e6053');
-    wallGrad.addColorStop(1, '#433931');
-    sctx.fillStyle = wallGrad;
-    sctx.fillRect(0, 0, w, h);
-
-    // Alle Quaderfugen in einem einzigen Pfad auf den Offscreen-Cache zeichnen
-    sctx.strokeStyle = 'rgba(28, 22, 18, 0.25)';
-    sctx.lineWidth = 1;
-    const rowH = 34;
-    sctx.beginPath();
-    for (let r = 0; r * rowH < floorY; r += 1) {
-      const y = r * rowH;
-      sctx.moveTo(0, y);
-      sctx.lineTo(w, y);
-      const offset = (r % 2) * 28;
-      for (let x = offset; x < w; x += 56) {
-        sctx.moveTo(x, y);
-        sctx.lineTo(x, y + rowH);
-      }
-    }
-    sctx.stroke();
-
-    // Spitzbogen-Fenster transparent aus der Wand stanzen
-    sctx.save();
-    sctx.globalCompositeOperation = 'destination-out';
-    traceArchPath(sctx, arch);
-    sctx.fill();
-    sctx.restore();
-
-    // Gemauerter Bogenrahmen
-    sctx.save();
-    traceArchPath(sctx, arch);
-    sctx.lineWidth = 12;
-    sctx.strokeStyle = '#3d332b';
-    sctx.stroke();
-    sctx.lineWidth = 6;
-    sctx.strokeStyle = '#8b7a68';
-    sctx.stroke();
-    sctx.restore();
-
-    // Fensterbank
-    sctx.fillStyle = '#3f352d';
-    roundRect(sctx, arch.winX - 10, arch.winBottom - 4, arch.winW + 20, 14, 4);
-    sctx.fill();
-    sctx.fillStyle = '#928170';
-    sctx.fillRect(arch.winX - 8, arch.winBottom - 4, arch.winW + 16, 4);
-
-    // Tageszeit-Tönung (nur auf der Wand, Himmel bleibt klar)
-    sctx.save();
-    sctx.globalCompositeOperation = 'source-atop';
-    sctx.fillStyle = pal.wallTint;
-    sctx.fillRect(0, 0, w, h);
-    if (pal.ambientDark > 0) {
-      sctx.fillStyle = `rgba(10, 18, 36, ${pal.ambientDark})`;
-      sctx.fillRect(0, 0, w, h);
-    }
-    sctx.restore();
-
-    // Holzboden der Glockenstube
-    const floorGrad = sctx.createLinearGradient(0, floorY, 0, h);
-    floorGrad.addColorStop(0, '#6e4727');
-    floorGrad.addColorStop(0.25, '#59371c');
-    floorGrad.addColorStop(1, '#331d0e');
-    sctx.fillStyle = floorGrad;
-    sctx.fillRect(0, floorY, w, h - floorY);
-    sctx.fillStyle = '#946238';
-    sctx.fillRect(0, floorY, w, 3);
-    sctx.strokeStyle = 'rgba(20, 10, 4, 0.35)';
-    sctx.lineWidth = 1.5;
-    sctx.beginPath();
-    for (let x = archLeft; x <= archLeft + archW; x += archW / 6) {
-      sctx.moveTo(x, floorY);
-      sctx.lineTo(x + (x - archCenterX) * 0.25, h);
-    }
-    sctx.stroke();
-
-    // Statischer Eichen-Glockenstuhl (wird ebenfalls gecacht)
-    drawTimberFrame(sctx);
+    paintStoneWall(sctx, w, h, floorY, arch, traceArchPath, pal);
+    paintTimberFrame(sctx, layout);
 
     staticLayerKey = key;
     return staticLayer;
+  }
+
+  function drawLightShaftsAndDust() {
+    const open = state.louverAnim;
+    if (open < 0.08 || !quality.getTier().raysEnabled) return;
+    if (state.stormDarkAnim > 0.85 && state.timeOfDay !== 'night') return;
+
+    const arch = getArchBounds();
+    const isNight = state.timeOfDay === 'night';
+    const isWarm = state.timeOfDay === 'morning' || state.timeOfDay === 'evening';
+    const rayAlpha = open * (isNight ? 0.14 : isWarm ? 0.24 : 0.20) * (1 - state.stormDarkAnim * 0.55);
+    if (rayAlpha < 0.02) return;
+
+    const slant = state.timeOfDay === 'morning' ? -0.26 : state.timeOfDay === 'evening' ? 0.30 : 0.14;
+    const colTop = isNight
+      ? `rgba(191, 219, 254, ${rayAlpha.toFixed(3)})`
+      : isWarm
+        ? `rgba(255, 224, 150, ${rayAlpha.toFixed(3)})`
+        : `rgba(255, 248, 214, ${rayAlpha.toFixed(3)})`;
+    const colBot = isNight
+      ? 'rgba(191, 219, 254, 0)'
+      : 'rgba(255, 232, 175, 0)';
+
+    ctx.save();
+    for (let i = 0; i < 3; i += 1) {
+      const f = 0.18 + i * 0.30;
+      const sx = arch.winX + arch.winW * f;
+      const sy = arch.winTop + arch.winH * (0.14 + (i === 1 ? -0.06 : 0.04));
+      const rw = arch.winW * 0.22;
+      const bottomY = layout.floorY + 12;
+      const dx = (bottomY - sy) * slant;
+      const g = ctx.createLinearGradient(sx, sy, sx + dx, bottomY);
+      g.addColorStop(0, colTop);
+      g.addColorStop(0.7, colTop.replace(/[\d.]+\)$/, `${(rayAlpha * 0.35).toFixed(3)})`));
+      g.addColorStop(1, colBot);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + rw, sy);
+      ctx.lineTo(sx + rw * 1.65 + dx, bottomY);
+      ctx.lineTo(sx - rw * 0.2 + dx, bottomY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Schwebende Staubkoernchen im Lichtstrahl
+    if (quality.getTier().dustEnabled) {
+      const dustAlphaBase = Math.min(0.85, rayAlpha * 3.1);
+      for (const d of dustPool) {
+        const px = arch.winX - 18 + d.x * (arch.winW + 36);
+        const py = arch.winTop + 18 + d.y * (layout.floorY - arch.winTop - 24);
+        const twinkle = 0.55 + 0.45 * Math.sin(state.time * 1.8 + d.phase);
+        const size = d.r * (1.1 + d.excite * 0.6);
+        ctx.globalAlpha = dustAlphaBase * twinkle;
+        ctx.drawImage(sprites.dust, px - size, py - size, size * 2, size * 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawBellSparks() {
+    if (sparks.length === 0) return;
+    ctx.save();
+    for (const sp of sparks) {
+      const t = sp.age / sp.maxAge;
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      const s = sp.size * (1 - t * 0.35);
+      ctx.drawImage(sprites.spark, sp.x - s * 0.5, sp.y - s * 0.5, s, s);
+    }
+    ctx.restore();
   }
 
   function drawSkyAndLouvers(pal) {
@@ -1177,6 +1447,7 @@ export function createBellGame({
     traceArchPath(ctx, arch);
     ctx.clip();
     drawSky(pal, arch.winX, arch.winTop, arch.winW, arch.winH);
+    festiveRenderer.drawInsideWindowFestive(ctx, state, arch);
     weatherRenderer.drawInsideWindowWeather(ctx, state, arch);
     drawLouvers(arch.winX, arch.winTop + arch.winH * 0.28, arch.winW, arch.winH * 0.72);
     ctx.restore();
@@ -1185,6 +1456,33 @@ export function createBellGame({
   function drawClock() {
     const { clockX, clockY, clockR } = layout;
     const flash = state.clock.flash;
+
+    // Kleines mitdrehendes Messing-Uhrwerk-Zahnrad seitlich hinter dem Rahmen
+    const gx = clockX + clockR * 0.92;
+    const gy = clockY + clockR * 0.22;
+    const gr = clockR * 0.42;
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.rotate(state.gearAngle || 0);
+    ctx.fillStyle = '#9c6e1f';
+    ctx.strokeStyle = '#3f2908';
+    ctx.lineWidth = 1.2;
+    const teeth = 10;
+    ctx.beginPath();
+    for (let i = 0; i < teeth * 2; i += 1) {
+      const a = (i / (teeth * 2)) * TAU;
+      const rad = i % 2 === 0 ? gr : gr * 0.78;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#3f2908';
+    ctx.beginPath();
+    ctx.arc(0, 0, gr * 0.3, 0, TAU);
+    ctx.fill();
+    ctx.restore();
 
     if (flash > 0.02) {
       ctx.save();
@@ -1231,9 +1529,12 @@ export function createBellGame({
       ctx.stroke();
     }
 
-    // Zeiger
+    // Zeiger mit kurzem Nachfedern beim Stellen
+    const handWobble = state.clockHandAnim > 0.01
+      ? Math.sin(state.clockHandAnim * Math.PI * 5) * state.clockHandAnim * 0.09
+      : 0;
     const minuteFrac = state.clock.quarter / 4;
-    const minAngle = minuteFrac * TAU - Math.PI / 2;
+    const minAngle = minuteFrac * TAU - Math.PI / 2 + handWobble;
     const hourAngle = (((state.clock.hour % 12) + minuteFrac) / 12) * TAU - Math.PI / 2;
 
     ctx.strokeStyle = '#2b211b';
@@ -1254,44 +1555,59 @@ export function createBellGame({
     ctx.beginPath();
     ctx.arc(clockX, clockY, 3, 0, TAU);
     ctx.fill();
+
+    // Dezenter Glas-Glanz oben links
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(clockX - clockR * 0.28, clockY - clockR * 0.34, clockR * 0.42, clockR * 0.22, -0.58, 0, TAU);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawLamp() {
     const { lampX, lampY, h } = layout;
     const on = state.lampOn;
-    const sway = Math.sin(state.time * 0.85) * 2.2;
-    const bx = lampX + sway;
+    const chainLen = Math.max(40, lampY - 12);
+    const angle = state.lampAngle || 0;
+    const bx = lampX + Math.sin(angle) * Math.min(48, chainLen * 0.32);
+    const by = lampY - (1 - Math.cos(angle)) * 6;
+    const flicker = on ? 0.92 + 0.08 * Math.sin(state.time * 7.3) * Math.sin(state.time * 3.1) : 1;
 
     // Kette
     ctx.strokeStyle = '#1f2937';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(lampX, 0);
-    ctx.lineTo(bx, lampY - 12);
+    ctx.lineTo(bx, by - 12);
     ctx.stroke();
 
     if (on) {
-      const cone = ctx.createRadialGradient(bx, lampY + 4, 6, bx, lampY + h * 0.20, h * 0.48);
-      cone.addColorStop(0, 'rgba(255, 226, 130, 0.46)');
-      cone.addColorStop(0.42, 'rgba(255, 198, 92, 0.17)');
+      const radius = h * 0.48 * (0.97 + 0.03 * flicker);
+      const cone = ctx.createRadialGradient(bx, by + 4, 6, bx, by + h * 0.20, radius);
+      cone.addColorStop(0, `rgba(255, 226, 130, ${(0.48 * flicker).toFixed(3)})`);
+      cone.addColorStop(0.42, `rgba(255, 198, 92, ${(0.18 * flicker).toFixed(3)})`);
       cone.addColorStop(1, 'rgba(255, 190, 80, 0)');
       ctx.fillStyle = cone;
       ctx.beginPath();
-      ctx.arc(bx, lampY + 4, h * 0.48, 0, TAU);
+      ctx.arc(bx, by + 4, radius, 0, TAU);
       ctx.fill();
     }
 
-    // Laternen-Gehäuse
+    // Laternen-Gehaeuse leicht mit dem Winkel gedreht
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(-angle * 0.85);
     ctx.fillStyle = '#1e293b';
     ctx.beginPath();
-    ctx.moveTo(bx - 10, lampY - 6);
-    ctx.lineTo(bx, lampY - 16);
-    ctx.lineTo(bx + 10, lampY - 6);
+    ctx.moveTo(-10, -6);
+    ctx.lineTo(0, -16);
+    ctx.lineTo(10, -6);
     ctx.closePath();
     ctx.fill();
 
     ctx.fillStyle = on ? '#fde68a' : '#64748b';
-    roundRect(ctx, bx - 7, lampY - 6, 14, 16, 3);
+    roundRect(ctx, -7, -6, 14, 16, 3);
     ctx.fill();
     ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 2;
@@ -1300,76 +1616,75 @@ export function createBellGame({
     if (on) {
       ctx.fillStyle = '#fffbeb';
       ctx.beginPath();
-      ctx.arc(bx, lampY + 2, 3.8, 0, TAU);
+      ctx.arc(0, 2, 3.6 + flicker * 0.5, 0, TAU);
       ctx.fill();
     }
-  }
-
-  function drawTimberFrame(target) {
-    const { archLeft, archW, beam1Y, beam2Y, floorY, bellScale } = layout;
-    const beamH = 16 * bellScale;
-    const postW = 18 * bellScale;
-    const leftPostX = archLeft + archW * 0.04;
-    const rightPostX = archLeft + archW * 0.96 - postW;
-
-    const drawBeam = (y) => {
-      const woodGrad = target.createLinearGradient(0, y - beamH, 0, y + beamH);
-      woodGrad.addColorStop(0, '#8f5d32');
-      woodGrad.addColorStop(0.5, '#6e431f');
-      woodGrad.addColorStop(1, '#432610');
-      target.fillStyle = woodGrad;
-      roundRect(target, leftPostX - 8, y - 7, rightPostX + postW - leftPostX + 16, beamH, 4);
-      target.fill();
-      target.strokeStyle = 'rgba(26, 14, 6, 0.55)';
-      target.lineWidth = 1.5;
-      target.stroke();
-    };
-
-    // Seitliche senkrechte Ständer
-    target.fillStyle = '#5c381a';
-    roundRect(target, leftPostX, beam1Y - 18, postW, floorY - (beam1Y - 18), 4);
-    target.fill();
-    roundRect(target, rightPostX, beam1Y - 18, postW, floorY - (beam1Y - 18), 4);
-    target.fill();
-
-    // Schräge Streben unter den Querbalken
-    target.strokeStyle = '#683f1d';
-    target.lineWidth = 9 * bellScale;
-    target.lineCap = 'butt';
-    target.beginPath();
-    target.moveTo(leftPostX + postW * 0.5, beam1Y + 56 * bellScale);
-    target.lineTo(leftPostX + 52 * bellScale, beam1Y + 4);
-    target.moveTo(rightPostX + postW * 0.5, beam1Y + 56 * bellScale);
-    target.lineTo(rightPostX - 38 * bellScale, beam1Y + 4);
-    target.moveTo(leftPostX + postW * 0.5, beam2Y + 62 * bellScale);
-    target.lineTo(leftPostX + 56 * bellScale, beam2Y + 4);
-    target.moveTo(rightPostX + postW * 0.5, beam2Y + 62 * bellScale);
-    target.lineTo(rightPostX - 42 * bellScale, beam2Y + 4);
-    target.stroke();
-
-    // Beide Etagen-Querbalken
-    drawBeam(beam1Y);
-    drawBeam(beam2Y);
-
-    // Eisenbänder & Nieten an allen 4 Knotenpunkten
-    for (const by of [beam1Y, beam2Y]) {
-      for (const bx of [leftPostX + 1, rightPostX + 1]) {
-        target.fillStyle = '#334155';
-        target.fillRect(bx, by - 8, postW - 2, beamH + 2);
-        target.fillStyle = '#94a3b8';
-        target.beginPath();
-        target.arc(bx + 5, by, 1.7, 0, TAU);
-        target.arc(bx + postW - 6, by, 1.7, 0, TAU);
-        target.fill();
-      }
-    }
+    ctx.restore();
   }
 
   function drawSingleBell(bLayout) {
     const bell = state.bells[bLayout.id];
     const { px, py, bellH, bellW, wheelR } = bLayout;
+    const sc = layout.bellScale;
+    const sprite = getBellSprite(bLayout);
 
-    // Lager-Bock über dem Hauptbalken
+    // 1. Weicher mitschwingender Schlagschatten auf Wand/Balken
+    ctx.save();
+    ctx.translate(px + 9 * sc, py + 12 * sc);
+    ctx.rotate(bell.angle);
+    ctx.fillStyle = 'rgba(12, 8, 4, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, bellH * 0.52, bellW * 0.46, bellH * 0.44, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // 2. Sichtbarer Motor-Antrieb (Riemenscheibe & laufender Riemen)
+    const pulleySide = bLayout.id === 'mid' ? -1 : 1;
+    const mx = px + pulleySide * (wheelR + 18 * sc);
+    const my = py - 2 * sc;
+    ctx.save();
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 2.6 * sc;
+    ctx.beginPath();
+    ctx.moveTo(px, py - wheelR * 0.26);
+    ctx.lineTo(mx, my - 5 * sc);
+    ctx.moveTo(px, py + wheelR * 0.26);
+    ctx.lineTo(mx, my + 5 * sc);
+    ctx.stroke();
+    if (bell.motorOn || Math.abs(bell.vel) > 0.1) {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1.1 * sc;
+      ctx.setLineDash([4, 4]);
+      ctx.lineDashOffset = -(bell.motorSpin || 0) * 6;
+      ctx.beginPath();
+      ctx.moveTo(px, py - wheelR * 0.26);
+      ctx.lineTo(mx, my - 5 * sc);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.fillStyle = '#334155';
+    roundRect(ctx, mx - 8 * sc, my - 7 * sc, 16 * sc, 14 * sc, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.rotate(bell.motorSpin || 0);
+    ctx.fillStyle = bell.motorOn ? '#fde047' : '#94a3b8';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.6 * sc, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-3.6 * sc, 0);
+    ctx.lineTo(3.6 * sc, 0);
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+
+    // 3. Lager-Bock ueber dem Hauptbalken
     ctx.fillStyle = '#4f3016';
     roundRect(ctx, px - 10, py - 18, 20, 26, 4);
     ctx.fill();
@@ -1380,21 +1695,21 @@ export function createBellGame({
     ctx.save();
     ctx.translate(px, py);
 
-    // Drehbares Holz-Speichenrad (hinter dem Joch)
+    // 4. Drehbares Holz-Speichenrad (hinter dem Joch)
     ctx.save();
     ctx.rotate(bell.wheelAngle);
     ctx.strokeStyle = '#7f4f24';
-    ctx.lineWidth = 6 * layout.bellScale;
+    ctx.lineWidth = 6 * sc;
     ctx.beginPath();
     ctx.arc(0, 0, wheelR, 0, TAU);
     ctx.stroke();
     ctx.strokeStyle = '#3c210b';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(0, 0, wheelR + 3 * layout.bellScale, 0, TAU);
+    ctx.arc(0, 0, wheelR + 3 * sc, 0, TAU);
     ctx.stroke();
     ctx.strokeStyle = '#935d2d';
-    ctx.lineWidth = 3 * layout.bellScale;
+    ctx.lineWidth = 3 * sc;
     for (let i = 0; i < 6; i += 1) {
       const a = (i / 6) * TAU;
       ctx.beginPath();
@@ -1404,112 +1719,117 @@ export function createBellGame({
     }
     ctx.restore();
 
-    // Glocke & Joch um die Drehachse schwingen
+    // 5. Glocke & Joch schwingen + feine hochfrequente Bronze-Vibration beim Anschlag
+    const vibX = bell.vibAmp > 0.005 ? Math.sin(bell.vibPhase) * bell.vibAmp * 1.8 * sc : 0;
+    const vibY = bell.vibAmp > 0.005 ? Math.cos(bell.vibPhase * 1.3) * bell.vibAmp * 0.7 * sc : 0;
     ctx.rotate(bell.angle);
+    ctx.translate(vibX, vibY);
 
-    // Massives Holzjoch
     const yokeW = bellW * 0.78;
-    const yokeH = 16 * layout.bellScale;
-    ctx.fillStyle = '#6c3e19';
+    const yokeH = 16 * sc;
+    const topY = yokeH * 0.42;
+    const lipY = topY + bellH * 0.80;
+    const hwLip = bellW * 0.50;
+
+    // 6. Vorgerenderter 3D-Bronze-Glocken-Sprite
+    ctx.drawImage(sprite.canvas, -sprite.cx, topY - sprite.topY, sprite.width, sprite.height);
+
+    // 7. Dynamische perspektivische Glocken-Muendung (hohler Innenraum beim Schwingen)
+    const cavityH = bellH * (0.045 + Math.abs(Math.sin(bell.angle)) * 0.095);
+    ctx.save();
+    ctx.fillStyle = '#1b0f05';
+    ctx.beginPath();
+    ctx.ellipse(0, lipY + bellH * 0.015, hwLip * 0.92, cavityH, 0, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(218, 168, 72, 0.58)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, lipY + bellH * 0.015, hwLip * 0.94, cavityH, 0, 0, Math.PI);
+    ctx.stroke();
+    ctx.restore();
+
+    // 8. Wandernder Lichtglanz ueber die Bronze-Woelbung
+    const glintX = -hwLip * 0.24 + Math.sin(bell.angle) * hwLip * 0.34;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 246, 206, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(glintX, topY + bellH * 0.42, hwLip * 0.14, bellH * 0.32, Math.sin(bell.angle) * 0.12, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // 9. Eisen-Kloeppel (schwingt plastisch aus der hohlen Muendung heraus)
+    ctx.save();
+    ctx.translate(0, lipY - bellH * 0.22);
+    ctx.rotate(bell.clapperAngle * 0.92);
+    const stemLen = bellH * 0.30;
+    ctx.strokeStyle = '#27272a';
+    ctx.lineWidth = Math.max(3, 4.6 * bLayout.size * sc);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, stemLen);
+    ctx.stroke();
+    const ballR = Math.max(5.5, 9 * bLayout.size * sc);
+    const cg = ctx.createRadialGradient(-ballR * 0.32, stemLen - ballR * 0.32, 1, 0, stemLen, ballR);
+    cg.addColorStop(0, '#d4d4d8');
+    cg.addColorStop(0.5, '#52525b');
+    cg.addColorStop(1, '#18181b');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(0, stemLen, ballR, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // 10. Massives Holzjoch mit Eisenbeschlag ueber der Krone
+    const yg = ctx.createLinearGradient(0, -yokeH / 2, 0, yokeH / 2);
+    yg.addColorStop(0, '#8d582c');
+    yg.addColorStop(0.55, '#643a16');
+    yg.addColorStop(1, '#3b200a');
+    ctx.fillStyle = yg;
     roundRect(ctx, -yokeW / 2, -yokeH / 2, yokeW, yokeH, 5);
     ctx.fill();
     ctx.strokeStyle = '#2d1808';
     ctx.lineWidth = 1.8;
     ctx.stroke();
-    // Eisenbeschlag am Joch
     ctx.fillStyle = '#334155';
-    ctx.fillRect(-yokeW * 0.28, -yokeH / 2, 5, yokeH);
-    ctx.fillRect(yokeW * 0.28 - 5, -yokeH / 2, 5, yokeH);
-
-    // Eisen-Klöppel (schwingt relativ zur Glocke mit!)
-    ctx.save();
-    ctx.translate(0, 8);
-    ctx.rotate(bell.clapperAngle);
-    const clapperLen = bellH * 0.88;
-    ctx.strokeStyle = '#27272a';
-    ctx.lineWidth = Math.max(3, 4.8 * bLayout.size * layout.bellScale);
-    ctx.lineCap = 'round';
+    ctx.fillRect(-yokeW * 0.28, -yokeH / 2, 5.5, yokeH);
+    ctx.fillRect(yokeW * 0.28 - 5.5, -yokeH / 2, 5.5, yokeH);
+    ctx.fillStyle = '#94a3b8';
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, clapperLen);
-    ctx.stroke();
-    // Klöppel-Kugel
-    const ballR = Math.max(5.5, 9 * bLayout.size * layout.bellScale);
-    const cg = ctx.createRadialGradient(-ballR * 0.3, clapperLen - ballR * 0.3, 1, 0, clapperLen, ballR);
-    cg.addColorStop(0, '#a1a1aa');
-    cg.addColorStop(0.55, '#3f3f46');
-    cg.addColorStop(1, '#18181b');
-    ctx.fillStyle = cg;
-    ctx.beginPath();
-    ctx.arc(0, clapperLen, ballR, 0, TAU);
+    ctx.arc(-yokeW * 0.28 + 2.8, 0, 1.5, 0, TAU);
+    ctx.arc(yokeW * 0.28 - 2.8, 0, 1.5, 0, TAU);
     ctx.fill();
-    ctx.restore();
 
-    // Geschwungene Bronze-Glocken-Silhouette
-    const topY = yokeH * 0.42;
-    const lipY = topY + bellH * 0.80;
-    const hwTop = bellW * 0.22;
-    const hwMid = bellW * 0.34;
-    const hwLip = bellW * 0.50;
-
-    // Glanz verschiebt sich mit dem Schwungwinkel
-    const glintShift = Math.sin(bell.angle) * 0.14;
-    const bronze = ctx.createLinearGradient(-hwLip, 0, hwLip, 0);
-    bronze.addColorStop(0, '#5a3811');
-    bronze.addColorStop(Math.max(0.08, 0.26 + glintShift), '#d69e3d');
-    bronze.addColorStop(Math.max(0.18, 0.40 + glintShift), '#fae09a');
-    bronze.addColorStop(0.68, '#b57b24');
-    bronze.addColorStop(1, '#4b2d0d');
-
-    ctx.beginPath();
-    ctx.moveTo(-hwTop, topY);
-    ctx.bezierCurveTo(-hwMid, topY + bellH * 0.24, -hwMid * 1.05, topY + bellH * 0.55, -hwLip, lipY);
-    ctx.quadraticCurveTo(0, lipY + bellH * 0.08, hwLip, lipY);
-    ctx.bezierCurveTo(hwMid * 1.05, topY + bellH * 0.55, hwMid, topY + bellH * 0.24, hwTop, topY);
-    ctx.closePath();
-    ctx.fillStyle = bronze;
-    ctx.fill();
-    ctx.strokeStyle = '#3b2409';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Zierrippen & Schlagring
-    ctx.strokeStyle = 'rgba(255, 232, 165, 0.55)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-hwMid * 0.84, topY + bellH * 0.22);
-    ctx.lineTo(hwMid * 0.84, topY + bellH * 0.22);
-    ctx.moveTo(-hwMid * 1.02, topY + bellH * 0.58);
-    ctx.lineTo(hwMid * 1.02, topY + bellH * 0.58);
-    ctx.stroke();
-
-    // Glanz-Aufblitzen beim Anschlag
+    // 11. Warmes Aufleuchten beim Anschlag
     if (bell.strikeFlash > 0.03) {
-      ctx.fillStyle = `rgba(255, 241, 168, ${(bell.strikeFlash * 0.45).toFixed(2)})`;
+      ctx.fillStyle = `rgba(255, 241, 168, ${(bell.strikeFlash * 0.48).toFixed(2)})`;
       ctx.beginPath();
-      ctx.ellipse(0, lipY - 4, hwLip * 0.85, 8, 0, 0, TAU);
+      ctx.ellipse(0, lipY + 2, hwLip * 0.88, 9 + cavityH * 0.35, 0, 0, TAU);
       ctx.fill();
     }
 
-    // Dunkle Öffnung unten (Tiefe)
-    ctx.strokeStyle = 'rgba(30, 16, 4, 0.55)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-hwLip + 3, lipY - 1);
-    ctx.quadraticCurveTo(0, lipY + bellH * 0.08, hwLip - 3, lipY - 1);
-    ctx.stroke();
+    ctx.restore();
+
+    // Zarter Lichtreflex auf benachbartem Balken beim Schlag
+    if (bell.strikeFlash > 0.08) {
+      ctx.save();
+      ctx.fillStyle = `rgba(254, 240, 138, ${(bell.strikeFlash * 0.22).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(px, py + 4, bellW * 0.72, 16 * sc, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Motor-Status-Punkt am Achslager
-    ctx.restore();
     ctx.fillStyle = bell.motorOn ? '#fde047' : '#94a3b8';
     ctx.beginPath();
-    ctx.arc(px, py, 4.2 * layout.bellScale, 0, TAU);
+    ctx.arc(px, py, 4.2 * sc, 0, TAU);
     ctx.fill();
     ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    // Äußerer Uhrschlag-Hammer an der großen Glocke
+    // Aeusserer Uhrschlag-Hammer an der grossen Glocke
     if (bLayout.id === 'big') {
       drawExternalHammer(bLayout);
     }
@@ -1555,11 +1875,16 @@ export function createBellGame({
     ctx.moveTo(0, 0);
     ctx.lineTo(-10, -bLayout.bellH * 0.34);
     ctx.stroke();
-    ctx.fillStyle = '#1e293b';
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1.4;
+    const hr = 7.5 * layout.bellScale;
+    const hg = ctx.createRadialGradient(-10 - hr * 0.32, -bLayout.bellH * 0.34 - hr * 0.32, 1, -10, -bLayout.bellH * 0.34, hr);
+    hg.addColorStop(0, '#cbd5e1');
+    hg.addColorStop(0.45, '#475569');
+    hg.addColorStop(1, '#0f172a');
+    ctx.fillStyle = hg;
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(-10, -bLayout.bellH * 0.34, 7.5 * layout.bellScale, 0, TAU);
+    ctx.arc(-10, -bLayout.bellH * 0.34, hr, 0, TAU);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
@@ -1596,22 +1921,30 @@ export function createBellGame({
       const pullOffset = bell.wheelAngle * bLayout.wheelR * 0.30 + bell.ropePull * 18 + dragExtra + hintPull;
       const bottomY = Math.min(layout.floorY - 22, bLayout.ropeBottomY + pullOffset);
 
-      // Geflochtenes Hanfseil vom jeweiligen Holzrad nach unten zur Quaste
+      // 4-Punkt-Hanfseil mit seitlicher Peitschenwelle beim Ziehen/Schwingen
       const startX = bLayout.px + (bLayout.id === 'mid' ? -bLayout.wheelR * 0.72 : bLayout.id === 'small' ? bLayout.wheelR * 0.72 : 0);
-      const midY = bLayout.ropeTopY + bLayout.wheelR + 22;
+      const startY = bLayout.ropeTopY;
+      const endX = bLayout.ropeX + (bell.ropeWave || 0) * 6;
+      const endY = bottomY - 18;
+      const wave = (bell.ropeWave || 0) * 14;
+      const cp1x = bLayout.ropeX + wave * 0.85;
+      const cp1y = startY + (endY - startY) * 0.34;
+      const cp2x = bLayout.ropeX - wave * 0.55;
+      const cp2y = startY + (endY - startY) * 0.72;
+
       ctx.strokeStyle = '#d6b47c';
       ctx.lineWidth = 4.6;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(startX, bLayout.ropeTopY);
-      ctx.quadraticCurveTo(bLayout.ropeX, midY, bLayout.ropeX, bottomY - 18);
+      ctx.moveTo(startX, startY);
+      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, endX, endY);
       ctx.stroke();
       ctx.strokeStyle = '#9a7138';
       ctx.lineWidth = 1.6;
       ctx.setLineDash([5, 5]);
       ctx.beginPath();
-      ctx.moveTo(startX, bLayout.ropeTopY);
-      ctx.quadraticCurveTo(bLayout.ropeX, midY, bLayout.ropeX, bottomY - 18);
+      ctx.moveTo(startX, startY);
+      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, endX, endY);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -1629,20 +1962,25 @@ export function createBellGame({
       const pullOffset = bell.wheelAngle * bLayout.wheelR * 0.30 + bell.ropePull * 18 + dragExtra + hintPull;
       const bottomY = Math.min(layout.floorY - 22, bLayout.ropeBottomY + pullOffset);
 
-      const qx = bLayout.ropeX;
+      const qx = bLayout.ropeX + (bell.ropeWave || 0) * 6;
       const qy = bottomY;
+      ctx.save();
+      ctx.translate(qx, qy - 18);
+      ctx.rotate(bell.tasselAngle || 0);
+      ctx.translate(0, 18);
+
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.beginPath();
-      ctx.ellipse(qx, qy + 3, 12.5, 22, 0, 0, TAU);
+      ctx.ellipse(0, 3, 12.5, 22, 0, 0, TAU);
       ctx.fill();
 
-      const qGrad = ctx.createLinearGradient(qx - 12, qy, qx + 12, qy);
+      const qGrad = ctx.createLinearGradient(-12, 0, 12, 0);
       qGrad.addColorStop(0, '#991b1b');
       qGrad.addColorStop(0.45, '#ef4444');
       qGrad.addColorStop(1, '#7f1d1d');
       ctx.fillStyle = qGrad;
       ctx.beginPath();
-      ctx.ellipse(qx, qy - 2, 12, 20.5, 0, 0, TAU);
+      ctx.ellipse(0, -2, 12, 20.5, 0, 0, TAU);
       ctx.fill();
       ctx.strokeStyle = '#450a0a';
       ctx.lineWidth = 1.6;
@@ -1651,18 +1989,19 @@ export function createBellGame({
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.moveTo(qx - 9.5, qy - 9.5);
-      ctx.lineTo(qx + 9.5, qy - 9.5);
-      ctx.moveTo(qx - 9.5, qy + 5.5);
-      ctx.lineTo(qx + 9.5, qy + 5.5);
+      ctx.moveTo(-9.5, -9.5);
+      ctx.lineTo(9.5, -9.5);
+      ctx.moveTo(-9.5, 5.5);
+      ctx.lineTo(9.5, 5.5);
       ctx.stroke();
 
       ctx.strokeStyle = '#c89e5a';
       ctx.lineWidth = 3.6;
       ctx.beginPath();
-      ctx.moveTo(qx, qy + 18);
-      ctx.lineTo(qx, qy + 29);
+      ctx.moveTo(0, 18);
+      ctx.lineTo(0, 29);
       ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -1679,7 +2018,7 @@ export function createBellGame({
   }
 
   function ensureOutsideStaticLayer(epal) {
-    const key = `${canvas.width}x${canvas.height}:${state.timeOfDay}`;
+    const key = `${canvas.width}x${canvas.height}:${state.timeOfDay}:${state.season}`;
     if (outsideStaticLayer && outsideStaticLayerKey === key) return outsideStaticLayer;
     if (!outsideStaticLayer) outsideStaticLayer = document.createElement('canvas');
     outsideStaticLayer.width = canvas.width;
@@ -1702,6 +2041,13 @@ export function createBellGame({
     sctx.closePath();
     sctx.fill();
 
+    // Luftperspektive-Dunstband zwischen ferner und mittlerer Huegelkette
+    const mist1 = sctx.createLinearGradient(0, o.horizonY - 52, 0, o.horizonY + 8);
+    mist1.addColorStop(0, 'rgba(255,255,255,0)');
+    mist1.addColorStop(1, state.timeOfDay === 'night' ? 'rgba(56, 86, 148, 0.22)' : 'rgba(255, 252, 244, 0.28)');
+    sctx.fillStyle = mist1;
+    sctx.fillRect(0, o.horizonY - 52, w, 60);
+
     // 2. Mittlere Huegelkette
     sctx.fillStyle = epal.midHill;
     sctx.beginPath();
@@ -1713,7 +2059,7 @@ export function createBellGame({
     sctx.closePath();
     sctx.fill();
 
-    // 3. Kleine Dorfhaeuser am Fuss des Kirchhuegels
+    // 3. Kleine Dorfhaeuser am Fuss des Kirchhuegels (inkl. Fachwerk)
     for (const hs of o.houses) {
       const left = hs.cx - hs.w / 2;
       const top = hs.y - hs.h;
@@ -1721,6 +2067,7 @@ export function createBellGame({
       sctx.fillRect(left, top, hs.w, hs.h);
       sctx.fillStyle = 'rgba(0,0,0,0.12)';
       sctx.fillRect(left + hs.w * 0.62, top, hs.w * 0.38, hs.h);
+      paintHalfTimberHouse(sctx, hs, epal);
       // Schornstein
       sctx.fillStyle = epal.wallDark;
       sctx.fillRect(left + hs.w * 0.72, top - hs.roofH * 0.85, 5, hs.roofH * 0.7);
@@ -1812,18 +2159,22 @@ export function createBellGame({
       sctx.fillStyle = epal.wallMid;
     }
 
-    // Schieferdach des Kirchenschiffs
+    // Schieferdach des Kirchenschiffs mit Schuppen-Struktur
     const naveRoofGrad = sctx.createLinearGradient(0, n.roofPeakY, 0, n.y + 4);
     naveRoofGrad.addColorStop(0, epal.roofLight);
     naveRoofGrad.addColorStop(1, epal.roofDark);
     sctx.fillStyle = naveRoofGrad;
-    sctx.beginPath();
-    sctx.moveTo(n.x - 2, n.y + 3);
-    sctx.lineTo(n.x - 2, n.roofPeakY);
-    sctx.lineTo(n.x + n.w - 8, n.roofPeakY + 4);
-    sctx.lineTo(n.x + n.w + 7, n.y + 3);
-    sctx.closePath();
+    const traceNaveRoof = (target) => {
+      target.beginPath();
+      target.moveTo(n.x - 2, n.y + 3);
+      target.lineTo(n.x - 2, n.roofPeakY);
+      target.lineTo(n.x + n.w - 8, n.roofPeakY + 4);
+      target.lineTo(n.x + n.w + 7, n.y + 3);
+      target.closePath();
+    };
+    traceNaveRoof(sctx);
     sctx.fill();
+    paintSlateShingles(sctx, (t) => { traceNaveRoof(t); t.clip(); }, n.x - 4, n.roofPeakY, n.x + n.w + 10, n.y + 6, 7);
     // Dachfirst-Linie
     sctx.strokeStyle = 'rgba(255,255,255,0.22)';
     sctx.lineWidth = 2;
@@ -1832,7 +2183,7 @@ export function createBellGame({
     sctx.lineTo(n.x + n.w - 8, n.roofPeakY + 5);
     sctx.stroke();
 
-    // Grundformen der 3 gotischen Schiff-Fenster
+    // Grundformen der 3 gotischen Schiff-Fenster inkl. Masswerk
     for (const win of n.windows) {
       tracePointedArch(sctx, win.cx - win.w / 2, win.top, win.w, win.bottom);
       sctx.fillStyle = epal.windowDark;
@@ -1840,7 +2191,11 @@ export function createBellGame({
       sctx.lineWidth = 2;
       sctx.strokeStyle = epal.wallDark;
       sctx.stroke();
+      paintWindowTracery(sctx, win, epal.wallDark);
     }
+
+    // Gebaeudeschatten, Kieselweg und Mauerfugen
+    paintCourtyardDetails(sctx, o, epal);
 
     // 6. Massiver Kirchturm (plastik mit Licht- und Schattenseite)
     const towerGrad = sctx.createLinearGradient(o.towerLeft, 0, o.towerRight, 0);
@@ -1878,7 +2233,14 @@ export function createBellGame({
       sctx.fillRect(o.towerLeft - 4, gy, o.towerW + 8, 2.2);
     }
 
-    // Steiler spitzer Turmhelm (zweiflaechig schattiert)
+    // Steiler spitzer Turmhelm (zweiflaechig schattiert + Schiefer-Schuppen)
+    const traceSpire = (target) => {
+      target.beginPath();
+      target.moveTo(o.towerCenterX, o.spireTipY);
+      target.lineTo(o.towerLeft - 9, o.eavesY + 4);
+      target.lineTo(o.towerRight + 9, o.eavesY + 4);
+      target.closePath();
+    };
     sctx.fillStyle = epal.roofLight;
     sctx.beginPath();
     sctx.moveTo(o.towerCenterX, o.spireTipY);
@@ -1894,6 +2256,7 @@ export function createBellGame({
     sctx.lineTo(o.towerRight + 9, o.eavesY + 4);
     sctx.closePath();
     sctx.fill();
+    paintSlateShingles(sctx, (t) => { traceSpire(t); t.clip(); }, o.towerLeft - 12, o.spireTipY, o.towerRight + 12, o.eavesY + 6, 8);
 
     // Feine Lichtkante links am Helm
     sctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
@@ -1936,40 +2299,115 @@ export function createBellGame({
     sctx.lineTo(p.x + p.w / 2, p.y + p.h);
     sctx.stroke();
 
-    // 7. Baeume rund um Kirche und Kirchhof
-    for (const tr of o.trees) {
-      const s = tr.s;
-      sctx.fillStyle = epal.trunk;
-      sctx.fillRect(tr.x - 3 * s, tr.y - 12 * s, 6 * s, 18 * s);
-      if (tr.kind === 'pine') {
-        for (let tier = 0; tier < 3; tier += 1) {
-          const ty = tr.y - (10 + tier * 11) * s;
-          const tw = (16 - tier * 3.5) * s;
-          sctx.fillStyle = tier % 2 === 0 ? epal.treeDark : epal.treeLight;
-          sctx.beginPath();
-          sctx.moveTo(tr.x, ty - 17 * s);
-          sctx.lineTo(tr.x - tw, ty);
-          sctx.lineTo(tr.x + tw, ty);
-          sctx.closePath();
-          sctx.fill();
-        }
-      } else {
-        sctx.fillStyle = epal.treeDark;
-        sctx.beginPath();
-        sctx.arc(tr.x + 2 * s, tr.y - 18 * s, 15 * s, 0, TAU);
-        sctx.arc(tr.x - 8 * s, tr.y - 14 * s, 10 * s, 0, TAU);
-        sctx.arc(tr.x + 10 * s, tr.y - 13 * s, 10 * s, 0, TAU);
-        sctx.fill();
-        sctx.fillStyle = epal.treeLight;
-        sctx.beginPath();
-        sctx.arc(tr.x - 3 * s, tr.y - 22 * s, 10 * s, 0, TAU);
-        sctx.arc(tr.x - 9 * s, tr.y - 16 * s, 6 * s, 0, TAU);
-        sctx.fill();
-      }
-    }
+    // Saisonale Wiesen-Details (Blumen, Herbstlaub, Winter-Schneeglanz)
+    festiveRenderer.paintSeasonMeadowDetails(sctx, state.season, state.timeOfDay, o, w, h);
 
+    // (Baeume werden dynamisch in drawOutsideTrees gezeichnet, damit sie im Wind schwingen.)
     outsideStaticLayerKey = key;
     return outsideStaticLayer;
+  }
+
+  function drawOutsideTrees(epal) {
+    const o = layout.outside;
+    const windBase = (state.weather.wind ? 1 : 0.14) + (state.windGust ? state.windGust.dir * state.windGust.strength * 1.45 : 0);
+    const hasSnow = state.snowCover > 0.02;
+
+    for (let i = 0; i < o.trees.length; i += 1) {
+      const tr = o.trees[i];
+      const s = tr.s;
+      const sway = (Math.sin(state.time * (state.weather.wind ? 3.8 : 1.4) + i * 1.7) * 0.045 * (state.weather.wind ? 2.4 : 1) + windBase * 0.065);
+
+      ctx.save();
+      ctx.translate(tr.x, tr.y);
+      ctx.fillStyle = epal.trunk;
+      ctx.fillRect(-3 * s, -12 * s, 6 * s, 18 * s);
+
+      // Kronen schwingen weich um das obere Stammende
+      ctx.translate(0, -10 * s);
+      ctx.rotate(sway);
+      ctx.translate(0, 10 * s);
+
+      if (tr.kind === 'pine') {
+        for (let tier = 0; tier < 3; tier += 1) {
+          const ty = -(10 + tier * 11) * s;
+          const tw = (16 - tier * 3.5) * s;
+          ctx.fillStyle = tier % 2 === 0 ? epal.treeDark : epal.treeLight;
+          ctx.beginPath();
+          ctx.moveTo(0, ty - 17 * s);
+          ctx.lineTo(-tw, ty);
+          ctx.lineTo(tw, ty);
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (hasSnow) {
+          ctx.fillStyle = `rgba(248, 250, 252, ${Math.min(1, state.snowCover * 0.94).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.moveTo(0, -49 * s);
+          ctx.lineTo(-6 * s, -39 * s);
+          ctx.quadraticCurveTo(0, -37 * s, 6 * s, -39 * s);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else {
+        let darkCol = epal.treeDark;
+        let lightCol = epal.treeLight;
+        if (epal.treeVariety === 'spring' && i % 2 === 1 && epal.blossomColor) {
+          darkCol = epal.blossomDark;
+          lightCol = epal.blossomColor;
+        } else if (epal.treeVariety === 'autumn' && epal.autumnTrees) {
+          const pair = epal.autumnTrees[i % epal.autumnTrees.length];
+          darkCol = pair[0];
+          lightCol = pair[1];
+        }
+        ctx.fillStyle = darkCol;
+        ctx.beginPath();
+        ctx.arc(2 * s, -18 * s, 15 * s, 0, TAU);
+        ctx.arc(-8 * s, -14 * s, 10 * s, 0, TAU);
+        ctx.arc(10 * s, -13 * s, 10 * s, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = lightCol;
+        ctx.beginPath();
+        ctx.arc(-3 * s, -22 * s, 10 * s, 0, TAU);
+        ctx.arc(-9 * s, -16 * s, 6 * s, 0, TAU);
+        ctx.fill();
+        if (hasSnow) {
+          ctx.fillStyle = `rgba(248, 250, 252, ${Math.min(1, state.snowCover * 0.92).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.ellipse(-1 * s, -26 * s, 11.5 * s, 4.6 * s, 0, 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawChimneySmoke() {
+    if (smokePool.length === 0) return;
+    ctx.save();
+    for (const sm of smokePool) {
+      const t = sm.age / sm.maxAge;
+      const alpha = Math.sin(Math.min(1, t) * Math.PI) * 0.52;
+      const sz = (12 + t * 26) * sm.scale;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(sprites.smoke, sm.x - sz * 0.5, sm.y - sz * 0.5, sz, sz);
+    }
+    ctx.restore();
+  }
+
+  function drawWindLeaves() {
+    if (leafPool.length === 0) return;
+    ctx.save();
+    for (const lf of leafPool) {
+      const t = lf.age / lf.maxAge;
+      ctx.globalAlpha = Math.max(0, 1 - t) * 0.85;
+      ctx.save();
+      ctx.translate(lf.x, lf.y);
+      ctx.rotate(lf.rot);
+      const sp = sprites.leaves[lf.kind];
+      ctx.drawImage(sp, -9, -6, 18, 12);
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   function drawOutsideSky(pal, epal) {
@@ -2036,22 +2474,26 @@ export function createBellGame({
       ctx.fill();
     }
 
-    // Sanft ziehende Wolken ueber das ganze Panorama
+    // Weiche Wolken-Sprites ueber das ganze Panorama
+    const cloudSprite = state.weather.storm
+      ? sprites.clouds[2]
+      : state.timeOfDay === 'night' || state.weather.clouds || state.weather.rain
+        ? sprites.clouds[1]
+        : sprites.clouds[0];
+    ctx.save();
+    ctx.globalAlpha = state.timeOfDay === 'night' ? 0.30 : state.timeOfDay === 'evening' ? 0.72 : 0.90;
     const drawCloud = (cx, cy, s) => {
-      ctx.fillStyle = pal.cloudColor;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 14 * s, 0, TAU);
-      ctx.arc(cx + 15 * s, cy - 7 * s, 18 * s, 0, TAU);
-      ctx.arc(cx + 34 * s, cy - 2 * s, 14 * s, 0, TAU);
-      ctx.arc(cx + 46 * s, cy + 2 * s, 10 * s, 0, TAU);
-      ctx.fill();
+      const cw = 152 * s;
+      const ch = 76 * s;
+      ctx.drawImage(cloudSprite, cx - cw * 0.5, cy - ch * 0.5, cw, ch);
     };
-    const span = w + 180;
+    const span = w + 240;
     const baseDrift = (((state.time * (state.weather.wind ? 28 : 8) + (state.cloudShift || 0) * span) % span) + span) % span;
-    drawCloud(-80 + ((baseDrift + 30) % span), o.horizonY * 0.24, 1.0);
-    drawCloud(-80 + ((baseDrift + w * 0.45) % span), o.horizonY * 0.38, 0.85);
-    drawCloud(-80 + ((baseDrift + w * 0.78) % span), o.horizonY * 0.18, 0.72);
-    drawCloud(-80 + ((baseDrift * 0.65 + w * 0.22) % span), o.horizonY * 0.50, 0.92);
+    drawCloud(-100 + ((baseDrift + 30) % span), o.horizonY * 0.24, 1.0);
+    drawCloud(-100 + ((baseDrift + w * 0.45) % span), o.horizonY * 0.38, 0.85);
+    drawCloud(-100 + ((baseDrift + w * 0.78) % span), o.horizonY * 0.18, 0.72);
+    drawCloud(-100 + ((baseDrift * 0.65 + w * 0.22) % span), o.horizonY * 0.50, 0.92);
+    ctx.restore();
   }
 
   function drawOutsideLights() {
@@ -2068,6 +2510,7 @@ export function createBellGame({
         tracePointedArch(ctx, win.cx - win.w / 2, win.top, win.w, win.bottom);
         ctx.fillStyle = '#fde68a';
         ctx.fill();
+        paintWindowTracery(ctx, win, 'rgba(62, 46, 32, 0.78)');
         ctx.restore();
       }
       const lx = o.portal.lanternX;
@@ -2337,48 +2780,67 @@ export function createBellGame({
   function drawOutsideBirds() {
     const o = layout.outside;
     const { w, h } = layout;
+    const birdCol = state.timeOfDay === 'night' ? '#cbd5e1' : '#1e293b';
     for (const b of state.birds) {
-      // Vögel starten wirklich aus den 3 Schallluken und steigen faecherfoermig in den Himmel
+      // Voegel starten wirklich aus den 3 Schallluken und kreisen leicht
       const arch = o.arches[b.archId] || o.arches.big;
       const startX = arch.x + arch.w * 0.5;
       const startY = arch.top + arch.h * 0.45;
       const vx = typeof b.outVx === 'number' ? b.outVx : 0.18;
       const vy = typeof b.outVy === 'number' ? b.outVy : -0.18;
-      const bx = startX + vx * b.age * w;
+      const swirl = Math.sin(b.age * 2.1 + b.wingPhase * 0.15) * 14 * Math.min(1, b.age * 0.5);
+      const bx = startX + vx * b.age * w + swirl;
       const by = startY + vy * b.age * h + Math.sin(b.age * 3.4 + b.wingPhase * 0.25) * 7;
-      const flap = Math.sin(b.wingPhase) * 6 * b.scale;
-      ctx.strokeStyle = state.timeOfDay === 'night' ? '#cbd5e1' : '#1e293b';
-      ctx.lineWidth = 2.0 * b.scale;
+      const flap = Math.sin(b.wingPhase) * 6.5 * b.scale;
+      const s = b.scale;
+
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.fillStyle = birdCol;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 4.2 * s, 1.9 * s, 0, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = birdCol;
+      ctx.lineWidth = 1.9 * s;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(bx - 9 * b.scale, by + flap * 0.45);
-      ctx.quadraticCurveTo(bx - 3.5 * b.scale, by - 4 * b.scale - flap * 0.5, bx, by);
-      ctx.quadraticCurveTo(bx + 3.5 * b.scale, by - 4 * b.scale - flap * 0.5, bx + 9 * b.scale, by + flap * 0.45);
+      ctx.moveTo(-1.5 * s, -0.8 * s);
+      ctx.quadraticCurveTo(-4 * s, -4.5 * s - flap * 0.5, -9.5 * s, flap * 0.45);
+      ctx.moveTo(1.5 * s, -0.8 * s);
+      ctx.quadraticCurveTo(4 * s, -4.5 * s - flap * 0.5, 9.5 * s, flap * 0.45);
       ctx.stroke();
+      ctx.restore();
     }
   }
 
   function drawOutside(pal) {
-    const epal = EXTERIOR_PALETTES[state.timeOfDay] || EXTERIOR_PALETTES.day;
+    const basePal = EXTERIOR_PALETTES[state.timeOfDay] || EXTERIOR_PALETTES.day;
+    const epal = getSeasonalExteriorPalette(basePal, state.season, state.timeOfDay);
     const o = layout.outside;
     drawOutsideSky(pal, epal);
+    festiveRenderer.drawOutsideSkyHoliday(ctx, state, width, height, o);
     weatherRenderer.drawSkyEffects(ctx, state, width, height, o.horizonY, o.towerCenterX, o.spireTipY);
     const layer = ensureOutsideStaticLayer(epal);
     ctx.drawImage(layer, 0, 0, width, height);
+    drawChimneySmoke();
     weatherRenderer.drawSnowCaps(ctx, state, o);
+    drawOutsideTrees(epal);
     drawOutsideLights();
     drawOutsideBelfry();
     drawOutsideClock(epal);
     drawWeathervane();
     drawOutsideSoundRings();
     drawOutsideBirds();
-    weatherRenderer.drawForegroundEffects(ctx, state, width, height, o);
+    drawWindLeaves();
+    festiveRenderer.drawOutsideForegroundHoliday(ctx, state, width, height, o, quality.getTier().particleScale);
+    weatherRenderer.drawForegroundEffects(ctx, state, width, height, o, quality.getTier().particleScale);
   }
 
   function drawInside(pal) {
     drawSkyAndLouvers(pal);
     const layer = ensureStaticLayer(pal);
     ctx.drawImage(layer, 0, 0, width, height);
+    drawLightShaftsAndDust();
     drawClock();
     drawLamp();
     // Seile hinter den Glocken, Quasten griffbereit vorne
@@ -2387,6 +2849,8 @@ export function createBellGame({
     drawSingleBell(layout.bells.small);
     drawSingleBell(layout.bells.big);
     drawSoundRings();
+    drawBellSparks();
+    festiveRenderer.drawInsideChamberHoliday(ctx, state, layout, getArchBounds());
     drawTassels();
   }
 
@@ -2403,13 +2867,21 @@ export function createBellGame({
       return;
     }
 
-    // Sauberes Offscreen-Crossfade ohne Geisterbilder oder halbtransparente Einzelformen
+    // Kamera-Flug durch die zentrale Schallluke (Smoothstep, ohne Geisterbilder)
+    const e = va * va * (3 - 2 * va);
+    const inArch = getArchBounds();
+    const inCx = layout.archCenterX;
+    const inCy = inArch.winTop + inArch.winH * 0.45;
+    const outArch = layout.outside.arches.big;
+    const outCx = outArch.x + outArch.w * 0.5;
+    const outCy = outArch.top + outArch.h * 0.5;
+
     ctx.save();
     ctx.globalAlpha = 1;
-    const inScale = 1 + va * 0.05;
-    ctx.translate(width * 0.5, height * 0.5);
+    const inScale = 1 + e * 0.32;
+    ctx.translate(inCx, inCy);
     ctx.scale(inScale, inScale);
-    ctx.translate(-width * 0.5, -height * 0.5);
+    ctx.translate(-inCx, -inCy);
     drawInside(pal);
     ctx.restore();
 
@@ -2431,11 +2903,11 @@ export function createBellGame({
     }
 
     ctx.save();
-    ctx.globalAlpha = va;
-    const outScale = 1.05 - va * 0.05;
-    ctx.translate(width * 0.5, height * 0.5);
+    ctx.globalAlpha = e;
+    const outScale = 1.48 - e * 0.48;
+    ctx.translate(outCx, outCy);
     ctx.scale(outScale, outScale);
-    ctx.translate(-width * 0.5, -height * 0.5);
+    ctx.translate(-outCx, -outCy);
     ctx.drawImage(transitionCanvas, 0, 0, width, height);
     ctx.restore();
   }
@@ -2444,6 +2916,10 @@ export function createBellGame({
     for (const st of events.strikes) {
       const spec = BELL_MAP[st.bellId];
       if (!spec) continue;
+      spawnBellSparks(st.bellId, st.side, st.strength);
+      if (state.holiday === 'carnival') {
+        festiveRenderer.spawnConfettiBurst(0.5, 0.22, 10);
+      }
       sound.playStrike({
         freq: spec.freq,
         decay: spec.decay,
@@ -2456,6 +2932,7 @@ export function createBellGame({
     for (const hs of events.hammerStrikes) {
       const spec = BELL_MAP[hs.bellId];
       if (!spec) continue;
+      spawnBellSparks(hs.bellId, 1, hs.strength);
       sound.playStrike({
         freq: spec.freq,
         decay: spec.decay,
@@ -2478,6 +2955,105 @@ export function createBellGame({
     }
   }
 
+  function stepVisualPools(dt) {
+    // 1. Staub im Lichtstrahl
+    for (const d of dustPool) {
+      const speedMul = 1 + d.excite * 3.5;
+      d.x += d.vx * speedMul * dt;
+      d.y += d.vy * speedMul * dt;
+      d.excite = Math.max(0, d.excite - dt * 1.4);
+      if (d.y < 0) d.y += 1;
+      if (d.x < 0) d.x += 1;
+      if (d.x > 1) d.x -= 1;
+    }
+
+    // 2. Anschlags-Funken
+    for (let i = sparks.length - 1; i >= 0; i -= 1) {
+      const sp = sparks[i];
+      sp.age += dt;
+      if (sp.age >= sp.maxAge) {
+        sparks.splice(i, 1);
+        continue;
+      }
+      sp.vy += 170 * dt;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+    }
+
+    // 3. Kaminrauch (morgens/abends/nachts oder bei Schnee)
+    const windSigned = (state.weather.wind ? 1 : 0.12) + (state.windGust ? state.windGust.dir * state.windGust.strength * 1.4 : 0);
+    const wantSmoke =
+      layout?.outside &&
+      (state.timeOfDay === 'morning' ||
+        state.timeOfDay === 'evening' ||
+        state.timeOfDay === 'night' ||
+        state.weather.snow ||
+        state.season === 'winter');
+    if (wantSmoke) {
+      smokeTimer -= dt;
+      if (smokeTimer <= 0) {
+        smokeTimer = 0.42;
+        const houses = layout.outside.houses;
+        const hs = houses[Math.floor(fxRng() * houses.length)];
+        const left = hs.cx - hs.w / 2;
+        const top = hs.y - hs.h;
+        smokePool.push({
+          x: left + hs.w * 0.72 + 2.5,
+          y: top - hs.roofH * 0.85,
+          vx: 14 * windSigned,
+          vy: -16 - fxRng() * 8,
+          scale: 0.75 + fxRng() * 0.45,
+          age: 0,
+          maxAge: 2.8 + fxRng() * 1.0,
+        });
+        if (smokePool.length > MAX_SMOKE) smokePool.shift();
+      }
+    }
+    for (let i = smokePool.length - 1; i >= 0; i -= 1) {
+      const sm = smokePool[i];
+      sm.age += dt;
+      if (sm.age >= sm.maxAge) {
+        smokePool.splice(i, 1);
+        continue;
+      }
+      sm.vx += (18 * windSigned - sm.vx) * Math.min(1, dt * 1.5);
+      sm.x += sm.vx * dt;
+      sm.y += sm.vy * dt;
+    }
+
+    // 4. Windverwehte Blaetter bei Wind oder Finger-Windboee
+    const windy = state.weather.wind || (state.windGust && state.windGust.strength > 0.25);
+    if (windy && layout?.outside) {
+      leafTimer -= dt;
+      if (leafTimer <= 0 && leafPool.length < MAX_LEAVES) {
+        leafTimer = 0.26;
+        const dir = windSigned >= 0 ? 1 : -1;
+        leafPool.push({
+          x: dir > 0 ? -12 : width + 12,
+          y: layout.outside.horizonY * (0.45 + fxRng() * 0.65),
+          vx: dir * (78 + fxRng() * 68),
+          vy: 14 + fxRng() * 24,
+          rot: fxRng() * TAU,
+          rotVel: (fxRng() - 0.5) * 6,
+          kind: fxRng() > 0.45 ? 1 : 0,
+          age: 0,
+          maxAge: 3.6,
+        });
+      }
+    }
+    for (let i = leafPool.length - 1; i >= 0; i -= 1) {
+      const lf = leafPool[i];
+      lf.age += dt;
+      if (lf.age >= lf.maxAge || lf.x < -30 || lf.x > width + 30) {
+        leafPool.splice(i, 1);
+        continue;
+      }
+      lf.x += lf.vx * dt;
+      lf.y += (lf.vy + Math.sin(lf.age * 5.2) * 18) * dt;
+      lf.rot += lf.rotVel * dt;
+    }
+  }
+
   function frame(ts) {
     if (!open) return;
     const rawDtMs = lastTs ? ts - lastTs : 0;
@@ -2493,8 +3069,23 @@ export function createBellGame({
 
     const events = stepBellState(state, dt);
     weatherRenderer.step(state, dt);
+    stepVisualPools(dt);
+    const festEv = festiveRenderer.step(state, dt);
+    if (festEv.fireworkBooms > 0) {
+      sound.playFirework();
+    }
     dispatchEvents(events);
+
+    const tRender0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     draw();
+    const renderMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tRender0;
+    const prevTierId = quality.getTier().id;
+    const nextTier = quality.recordFrame(rawDtMs || 16.7, renderMs);
+    if (nextTier.id !== prevTierId) {
+      resize();
+    }
+    updatePerfWindow();
+
     raf = requestAnimationFrame(frame);
   }
 
@@ -2614,6 +3205,30 @@ export function createBellGame({
     if (!open || activeDrag) return;
     sound.resume();
     const pt = toStagePoint(event);
+
+    // Interaktive Feiertags-Ziele (Luftballons drinnen & draussen, Ostereier, Weihnachtsbaum)
+    if (state.holiday === 'birthday' && festiveRenderer.tryPopBalloon(pt.x, pt.y, width, height, state.view)) {
+      sound.playPop();
+      diagnostics?.incrementStat('bell', 'actions');
+      return;
+    }
+    if (state.view === 'outside' && layout?.outside) {
+      if (state.holiday === 'easter' && festiveRenderer.tryTapEasterEgg(pt.x, pt.y, layout.outside)) {
+        sound.playSparkle();
+        diagnostics?.incrementStat('bell', 'actions');
+        return;
+      }
+      if (state.holiday === 'christmas') {
+        const tb = festiveRenderer.getChristmasTreeBounds(layout.outside);
+        if (tb && Math.hypot(pt.x - tb.x, pt.y - (tb.baseY - tb.h * 0.45)) <= tb.r) {
+          bellAction(state, { type: 'triggerFestiveBurst' });
+          sound.playSparkle();
+          diagnostics?.incrementStat('bell', 'actions');
+          return;
+        }
+      }
+    }
+
     const hit = hitTest(pt);
     if (!hit) return;
 
@@ -2818,6 +3433,16 @@ export function createBellGame({
     } else if (activeDrag.kind === 'sky' && !activeDrag.swiped) {
       const nx = activeDrag.startX / width;
       const ny = activeDrag.startY / height;
+      // Feiertags-Effekte und Wetter-Effekte gemeinsam ausloesen (nicht gegenseitig blockieren!)
+      if (state.holiday === 'newyear') {
+        festiveRenderer.spawnFirework(nx, Math.min(0.5, ny));
+        sound.playFirework();
+        diagnostics?.incrementStat('bell', 'actions');
+      } else if (state.holiday === 'carnival') {
+        festiveRenderer.spawnConfettiBurst(nx, ny, 22);
+        sound.playSparkle();
+        diagnostics?.incrementStat('bell', 'actions');
+      }
       if (state.weather.storm) {
         const res = bellAction(state, {
           type: 'triggerLightning',
@@ -2866,6 +3491,23 @@ export function createBellGame({
         });
       }
       renderWeatherPanel();
+      updateSeasonUI();
+    });
+  }
+  if (seasonToggleBtn) {
+    seasonToggleBtn.addEventListener('click', () => {
+      sound.resume();
+      const res = bellAction(state, { type: 'toggleSeasonPanel' });
+      if (res.ok) {
+        sound.playSwitch(res.seasonOpen);
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', {
+          action: 'toggleSeasonPanel',
+          seasonOpen: res.seasonOpen,
+        });
+      }
+      renderSeasonPanel();
+      updateWeatherUI();
     });
   }
   if (viewBtn) {
@@ -2944,6 +3586,7 @@ export function createBellGame({
     updateTopButtons();
     renderDock();
     renderWeatherPanel();
+    renderSeasonPanel();
     resize();
     if (!ignoringBackPop && !history.state?.bellGame) {
       history.pushState({ bellGame: true }, '');
@@ -2955,6 +3598,9 @@ export function createBellGame({
     if (!open) return;
     open = false;
     activeDrag = null;
+    bellAction(state, { type: 'closePanels' });
+    updateWeatherUI();
+    updateSeasonUI();
     diagnostics?.recordGameClose('bell', { fullPealActive: state.fullPealActive });
     cancelAnimationFrame(raf);
     sound.suspend();
@@ -3003,6 +3649,9 @@ export function createBellGame({
       louversOpen: state.louversOpen,
       weather: { ...state.weather },
       weatherOpen: state.weatherOpen,
+      season: state.season,
+      holiday: state.holiday,
+      seasonOpen: state.seasonOpen,
       snowCover: Number(state.snowCover.toFixed(2)),
       fullPealActive: state.fullPealActive,
       weathervaneAngle: Number(state.weathervaneAngle.toFixed(2)),

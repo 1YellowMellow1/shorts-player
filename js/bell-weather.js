@@ -243,7 +243,7 @@ function makeRng(seedStart) {
   };
 }
 
-export function createWeatherRenderer() {
+export function createWeatherRenderer(sprites = null) {
   const rand = makeRng(0x3a91c7d5);
 
   const MAX_RAIN = 95;
@@ -261,14 +261,20 @@ export function createWeatherRenderer() {
     splashY: 0,
   }));
 
-  const snowPool = Array.from({ length: MAX_SNOW }, () => ({
-    x: rand(),
-    y: rand(),
-    r: 1.5 + rand() * 2.8,
-    speed: 0.08 + rand() * 0.12,
-    phase: rand() * TAU,
-    layer: rand() > 0.45 ? 1 : 0,
-  }));
+  const snowPool = Array.from({ length: MAX_SNOW }, () => {
+    const pick = rand();
+    const layer = pick > 0.78 ? 2 : pick > 0.38 ? 1 : 0;
+    return {
+      x: rand(),
+      y: rand(),
+      r: layer === 2 ? 4.2 + rand() * 2.8 : layer === 1 ? 2.6 + rand() * 2.0 : 1.6 + rand() * 1.4,
+      speed: 0.075 + rand() * 0.11,
+      phase: rand() * TAU,
+      rot: rand() * TAU,
+      rotSpeed: (rand() - 0.5) * 1.4,
+      layer,
+    };
+  });
 
   const hailPool = Array.from({ length: MAX_HAIL }, () => ({
     x: rand(),
@@ -457,9 +463,11 @@ export function createWeatherRenderer() {
       const driftX = windFactor * 0.28;
       for (const p of snowPool) {
         p.phase += dt * (1.8 + Math.abs(windFactor) * 2.0);
+        p.rot += p.rotSpeed * dt;
         const sway = Math.sin(p.phase) * (0.03 + Math.abs(windFactor) * 0.035);
         p.x += (driftX + sway) * dt;
-        p.y += p.speed * (p.layer ? 1.15 : 0.78) * (1 + Math.abs(windFactor) * 0.35) * dt;
+        const depthMul = p.layer === 2 ? 1.28 : p.layer === 1 ? 1.0 : 0.72;
+        p.y += p.speed * depthMul * (1 + Math.abs(windFactor) * 0.35) * dt;
         if (p.y > 1.04) {
           p.y = -0.04;
           p.x = rand();
@@ -630,12 +638,41 @@ export function createWeatherRenderer() {
     if (cloudsAlpha < 0.01) return;
     const isNight = state.timeOfDay === 'night';
     const windSpeed = state.weather.wind ? 32 : 9;
-    const span = w + 220;
+    const span = w + 260;
     const shiftPx = (state.cloudShift || 0) * span;
     const drift = (((state.time * windSpeed + shiftPx) % span) + span) % span;
 
     ctx.save();
     ctx.globalAlpha *= cloudsAlpha * 0.94;
+
+    if (sprites && sprites.clouds && sprites.clouds.length >= 3) {
+      const cloudSprite = stormStrength > 0.55 || isNight ? sprites.clouds[2] : sprites.clouds[1];
+      const count = 6;
+      for (let i = 0; i < count; i += 1) {
+        const cx = -140 + ((drift + i * (span / count) + (i % 2) * 32) % span);
+        const cy = horizonY * (0.12 + (i % 3) * 0.072);
+        const sw = 155 + (i % 2) * 44;
+        const sh = sw * 0.5;
+        ctx.drawImage(cloudSprite, cx - sw * 0.5, cy - sh * 0.5, sw, sh);
+      }
+
+      // Inneres Wolken-Aufleuchten (Wetterleuchten) bei Blitz
+      if (state.lightning && state.lightning.flash > 0.05) {
+        const lx = w * (state.lightning.xFrac || 0.5);
+        const ly = horizonY * 0.22;
+        const glow = ctx.createRadialGradient(lx, ly, 6, lx, ly, Math.min(w * 0.42, 190));
+        glow.addColorStop(0, `rgba(224, 242, 254, ${(state.lightning.flash * 0.65).toFixed(2)})`);
+        glow.addColorStop(0.5, `rgba(125, 211, 252, ${(state.lightning.flash * 0.28).toFixed(2)})`);
+        glow.addColorStop(1, 'rgba(125, 211, 252, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(lx, ly, Math.min(w * 0.42, 190), 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
     const fillMain = stormStrength > 0.55
       ? (isNight ? '#1e293b' : '#475569')
       : (isNight ? '#334155' : '#94a3b8');
@@ -738,73 +775,125 @@ export function createWeatherRenderer() {
   function drawSnowCaps(ctx, state, o) {
     if (state.snowCover < 0.02) return;
     ctx.save();
-    ctx.globalAlpha *= Math.min(1, state.snowCover * 0.92);
-    ctx.fillStyle = '#f8fafc';
+    ctx.globalAlpha *= Math.min(1, state.snowCover * 0.94);
 
-    // Schneekappe auf dem Kirchturmhelm
+    // 1. Weich abgerundete Schneekappe auf dem Kirchturmhelm
+    ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
     ctx.moveTo(o.towerCenterX, o.spireTipY + 1);
     ctx.lineTo(o.towerLeft - 8, o.eavesY + 3);
-    ctx.lineTo(o.towerLeft + 6, o.eavesY + 3);
-    ctx.lineTo(o.towerCenterX, o.spireTipY + 26);
-    ctx.lineTo(o.towerRight - 6, o.eavesY + 3);
-    ctx.lineTo(o.towerRight + 8, o.eavesY + 3);
+    ctx.quadraticCurveTo(o.towerLeft + 8, o.eavesY + 6, o.towerCenterX, o.spireTipY + 30);
+    ctx.quadraticCurveTo(o.towerRight - 8, o.eavesY + 6, o.towerRight + 8, o.eavesY + 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(o.towerCenterX, o.spireTipY + 26);
+    ctx.quadraticCurveTo(o.towerRight - 6, o.eavesY + 4, o.towerRight + 7, o.eavesY + 3);
+    ctx.lineTo(o.towerRight + 4, o.eavesY + 5);
+    ctx.quadraticCurveTo(o.towerRight - 8, o.eavesY + 8, o.towerCenterX, o.spireTipY + 32);
     ctx.closePath();
     ctx.fill();
 
-    // Schneestreifen auf dem Gesims ueber den Schallluken / Uhr
-    ctx.fillRect(o.towerLeft - 5, o.eavesY - 1, o.towerW + 10, 4.5);
-    ctx.fillRect(o.towerLeft - 4, o.belfryBottomY - 1, o.towerW + 8, 3.8);
+    // 2. Schneekissen auf den Gesimsen mit weichem Schattensaum
+    const drawPillow = (x, y, w, h) => {
+      const r = Math.min(h * 0.5, w * 0.25);
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h);
+      ctx.lineTo(x, y + h);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.fillRect(x, y + h - 1.4, w, 1.4);
+    };
+    drawPillow(o.towerLeft - 5, o.eavesY - 2, o.towerW + 10, 5.5);
+    drawPillow(o.towerLeft - 4, o.belfryBottomY - 2, o.towerW + 8, 4.6);
 
-    // Schneehaube auf dem Kirchenschiff-Dach
+    // 3. Weiche Schneehaube auf dem Kirchenschiff-Dach
     const n = o.nave;
+    ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
     ctx.moveTo(n.x - 2, n.roofPeakY - 1);
     ctx.lineTo(n.x + n.w - 8, n.roofPeakY + 3);
-    ctx.lineTo(n.x + n.w + 6, n.y + 3);
-    ctx.lineTo(n.x + n.w - 10, n.y + 3);
-    ctx.lineTo(n.x + n.w - 14, n.roofPeakY + 11);
-    ctx.lineTo(n.x - 2, n.roofPeakY + 7);
+    ctx.lineTo(n.x + n.w + 7, n.y + 3);
+    ctx.quadraticCurveTo(n.x + n.w - 6, n.y + 7, n.x + n.w - 14, n.roofPeakY + 12);
+    ctx.quadraticCurveTo(n.x + n.w * 0.5, n.roofPeakY + 9, n.x - 2, n.roofPeakY + 8);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.45)';
+    ctx.fillRect(n.x - 2, n.roofPeakY + 7, n.w - 10, 2.2);
 
-    // Schnee auf den Daechern der Dorfhaeuser
+    // 4. Schnee auf den Daechern der Dorfhaeuser
     for (const hs of o.houses) {
       const left = hs.cx - hs.w / 2;
       const top = hs.y - hs.h;
+      ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
       ctx.moveTo(left - 5, top + 1);
-      ctx.lineTo(hs.cx, top - hs.roofH - 1);
+      ctx.lineTo(hs.cx, top - hs.roofH - 1.5);
       ctx.lineTo(left + hs.w + 5, top + 1);
-      ctx.lineTo(left + hs.w - 1, top + 1);
-      ctx.lineTo(hs.cx, top - hs.roofH + 5);
-      ctx.lineTo(left + 1, top + 1);
+      ctx.quadraticCurveTo(left + hs.w - 3, top + 4, hs.cx, top - hs.roofH + 6);
+      ctx.quadraticCurveTo(left + 3, top + 4, left - 5, top + 1);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Schnee auf der Kirchhofmauer
-    ctx.fillRect(0, o.towerBaseY + 16, o.towerCenterX - 24, 4);
-    ctx.fillRect(o.towerCenterX + 18, o.towerBaseY + 16, Math.max(800, o.w || 1600), 4);
-
-    // Weiche Schneekissen auf Baeumen
-    for (const tr of o.trees) {
-      const s = tr.s;
-      if (tr.kind === 'pine') {
-        ctx.beginPath();
-        ctx.arc(tr.x, tr.y - 44 * s, 4.5 * s, 0, TAU);
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.ellipse(tr.x - 1 * s, tr.y - 26 * s, 11 * s, 4.2 * s, 0, 0, TAU);
-        ctx.fill();
-      }
-    }
+    // 5. Schnee auf der Kirchhofmauer (Baum-Schneekissen zeichnen sich direkt im Baum-Renderer mit!)
+    drawPillow(0, o.towerBaseY + 15, Math.max(10, o.towerCenterX - 24), 4.8);
+    drawPillow(o.towerCenterX + 18, o.towerBaseY + 15, Math.max(800, o.w || 1600), 4.8);
 
     ctx.restore();
   }
 
-  function drawForegroundEffects(ctx, state, w, h, o) {
+  function drawRainDetails(ctx, state, o) {
+    if (rainAlpha < 0.08) return;
+    ctx.save();
+    // Sanfter nasser Glanz auf dem Kiesweg
+    ctx.globalAlpha = rainAlpha * 0.24;
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.moveTo(o.portal.x + 6, o.towerBaseY + 4);
+    ctx.lineTo(o.towerCenterX - 18, o.towerBaseY + 95);
+    ctx.lineTo(o.towerCenterX + 8, o.towerBaseY + 95);
+    ctx.lineTo(o.portal.x + o.portal.w - 6, o.towerBaseY + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Feine abtropfende Wasserfaeden von den Dachkanten
+    const t = state.time * 4.5;
+    ctx.globalAlpha = rainAlpha * 0.52;
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 1.2;
+    ctx.lineCap = 'round';
+    const dripXs = [
+      [o.towerLeft - 4, o.eavesY + 4],
+      [o.towerRight + 4, o.eavesY + 4],
+      [o.nave.x + o.nave.w * 0.35, o.nave.y + 4],
+      [o.nave.x + o.nave.w * 0.72, o.nave.y + 4],
+    ];
+    for (let i = 0; i < dripXs.length; i += 1) {
+      const [dx, dy] = dripXs[i];
+      const drop = ((t + i * 0.73) % 1) * 26;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy + drop);
+      ctx.lineTo(dx, dy + drop + 6);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawForegroundEffects(ctx, state, w, h, o, particleScale = 1) {
+    const pScale = Math.max(0.45, Math.min(1, Number(particleScale) || 1));
+
+    // Subtiler Nässe-Glanz & Dachtropfen bei Regen
+    drawRainDetails(ctx, state, o);
+
     // 1. Nebelschwaden vor Huegeln, Dorf und Turmfuss (mit Finger freireibbar)
     if (state.fogAnim > 0.01) {
       const isNight = state.timeOfDay === 'night';
@@ -817,6 +906,19 @@ export function createWeatherRenderer() {
         { y: h - 22, rx: w * 0.70, ry: 34, off: 60 },
       ];
       const drawFogBands = (target) => {
+        if (sprites && sprites.fog) {
+          target.save();
+          if (isNight) target.globalAlpha *= 0.68;
+          for (const b of bands) {
+            const cx = ((t + b.off) % (w + b.rx)) - b.rx * 0.35;
+            const sw = b.rx * 2.25;
+            const sh = b.ry * 3.1;
+            target.drawImage(sprites.fog, cx - sw * 0.5, b.y - sh * 0.5, sw, sh);
+            target.drawImage(sprites.fog, cx + w * 0.52 - sw * 0.45, b.y + 5 - sh * 0.48, sw * 0.9, sh * 0.95);
+          }
+          target.restore();
+          return;
+        }
         target.fillStyle = fogColor;
         for (const b of bands) {
           const cx = ((t + b.off) % (w + b.rx)) - b.rx * 0.35;
@@ -855,12 +957,12 @@ export function createWeatherRenderer() {
         fctx.restore();
 
         ctx.save();
-        ctx.globalAlpha *= state.fogAnim * 0.78;
+        ctx.globalAlpha *= state.fogAnim * 0.88;
         ctx.drawImage(fogCanvas, 0, 0, w, h);
         ctx.restore();
       } else {
         ctx.save();
-        ctx.globalAlpha *= state.fogAnim * 0.72;
+        ctx.globalAlpha *= state.fogAnim * 0.84;
         drawFogBands(ctx);
         ctx.restore();
       }
@@ -887,6 +989,7 @@ export function createWeatherRenderer() {
 
     // 3. Regentropfen + kleine Aufprall-Spritzer
     if (rainAlpha > 0.01) {
+      const rainCount = Math.max(20, Math.round(rainPool.length * pScale));
       const slant = Math.max(-18, Math.min(18, currentGustSigned * 12 + 1.5));
       ctx.save();
       ctx.globalAlpha *= rainAlpha * 0.68;
@@ -894,7 +997,8 @@ export function createWeatherRenderer() {
       ctx.lineWidth = 1.6;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      for (const p of rainPool) {
+      for (let i = 0; i < rainCount; i += 1) {
+        const p = rainPool[i];
         const rx = p.x * w;
         const ry = p.y * h;
         ctx.moveTo(rx, ry);
@@ -904,7 +1008,8 @@ export function createWeatherRenderer() {
 
       ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
       ctx.lineWidth = 1.2;
-      for (const p of rainPool) {
+      for (let i = 0; i < rainCount; i += 1) {
+        const p = rainPool[i];
         if (p.splashAge < 0.75) {
           const sr = 2 + p.splashAge * 7;
           ctx.beginPath();
@@ -917,12 +1022,14 @@ export function createWeatherRenderer() {
 
     // 4. Hagelkoerner mit sichtbarem Abpraller
     if (hailAlpha > 0.01) {
+      const hailCount = Math.max(12, Math.round(hailPool.length * pScale));
       ctx.save();
       ctx.globalAlpha *= hailAlpha * 0.90;
       ctx.fillStyle = '#f0f9ff';
       ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 0.8;
-      for (const p of hailPool) {
+      for (let i = 0; i < hailCount; i += 1) {
+        const p = hailPool[i];
         const hx = p.x * w;
         const hy = p.y * h;
         ctx.beginPath();
@@ -942,15 +1049,36 @@ export function createWeatherRenderer() {
       ctx.restore();
     }
 
-    // 5. Zwei-Ebenen-Schneeflocken
+    // 5. Drei-Ebenen-Schneeflocken (Tiefenunschaerfe & Kristall)
     if (snowAlpha > 0.01) {
+      const snowCount = Math.max(24, Math.round(snowPool.length * pScale));
       ctx.save();
-      ctx.fillStyle = '#f8fafc';
-      for (const p of snowPool) {
-        ctx.globalAlpha = snowAlpha * (p.layer ? 0.92 : 0.55);
-        ctx.beginPath();
-        ctx.arc(p.x * w, p.y * h, p.r, 0, TAU);
-        ctx.fill();
+      if (sprites && sprites.snow && sprites.snow.length >= 3) {
+        for (let i = 0; i < snowCount; i += 1) {
+          const p = snowPool[i];
+          const sx = p.x * w;
+          const sy = p.y * h;
+          const size = p.r * (p.layer === 2 ? 3.2 : 2.8);
+          ctx.globalAlpha = snowAlpha * (p.layer === 2 ? 0.96 : p.layer === 1 ? 0.84 : 0.56);
+          if (p.layer === 2) {
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(p.rot);
+            ctx.drawImage(sprites.snow[2], -size * 0.5, -size * 0.5, size, size);
+            ctx.restore();
+          } else {
+            ctx.drawImage(sprites.snow[p.layer], sx - size * 0.5, sy - size * 0.5, size, size);
+          }
+        }
+      } else {
+        ctx.fillStyle = '#f8fafc';
+        for (let i = 0; i < snowCount; i += 1) {
+          const p = snowPool[i];
+          ctx.globalAlpha = snowAlpha * (p.layer >= 1 ? 0.92 : 0.55);
+          ctx.beginPath();
+          ctx.arc(p.x * w, p.y * h, p.r, 0, TAU);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -1073,22 +1201,40 @@ export function createWeatherRenderer() {
 
     if (snowAlpha > 0.02) {
       ctx.save();
-      ctx.fillStyle = '#f8fafc';
-      for (let i = 0; i < 44; i += 1) {
-        const p = snowPool[i];
-        ctx.globalAlpha = snowAlpha * (p.layer ? 0.9 : 0.55);
-        ctx.beginPath();
-        ctx.arc(winX + p.x * winW, winTop + p.y * winH, p.r, 0, TAU);
-        ctx.fill();
+      if (sprites && sprites.snow && sprites.snow.length >= 3) {
+        for (let i = 0; i < 44; i += 1) {
+          const p = snowPool[i];
+          const size = p.r * (p.layer === 2 ? 3.0 : 2.6);
+          ctx.globalAlpha = snowAlpha * (p.layer === 2 ? 0.92 : p.layer === 1 ? 0.8 : 0.5);
+          ctx.drawImage(
+            sprites.snow[p.layer],
+            winX + p.x * winW - size * 0.5,
+            winTop + p.y * winH - size * 0.5,
+            size,
+            size
+          );
+        }
+      } else {
+        ctx.fillStyle = '#f8fafc';
+        for (let i = 0; i < 44; i += 1) {
+          const p = snowPool[i];
+          ctx.globalAlpha = snowAlpha * (p.layer ? 0.9 : 0.55);
+          ctx.beginPath();
+          ctx.arc(winX + p.x * winW, winTop + p.y * winH, p.r, 0, TAU);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
 
     if (state.fogAnim > 0.02) {
       ctx.save();
-      ctx.globalAlpha *= state.fogAnim * 0.48;
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(winX, winTop + winH * 0.52, winW, winH * 0.48);
+      const fg = ctx.createLinearGradient(0, winTop + winH * 0.42, 0, winTop + winH);
+      fg.addColorStop(0, 'rgba(226, 232, 240, 0)');
+      fg.addColorStop(0.5, `rgba(226, 232, 240, ${(state.fogAnim * 0.34).toFixed(2)})`);
+      fg.addColorStop(1, `rgba(226, 232, 240, ${(state.fogAnim * 0.58).toFixed(2)})`);
+      ctx.fillStyle = fg;
+      ctx.fillRect(winX, winTop + winH * 0.42, winW, winH * 0.58);
       ctx.restore();
     }
   }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shorts-player-shell-v32';
+const CACHE_NAME = 'shorts-player-shell-v35';
 const APP_SHELL = [
   './',
   './index.html',
@@ -17,6 +17,8 @@ const APP_SHELL = [
   './js/bell-logic.js',
   './js/bell-sound.js',
   './js/bell-weather.js',
+  './js/bell-art.js',
+  './js/bell-festive.js',
   './js/carwash.js',
   './js/carwash-art.js',
   './js/carwash-fx.js',

@@ -402,6 +402,164 @@
   display: block;
 }
 
+/* Jahreszeiten- & Feiertags-Knopf + kompakte Auswahlleiste unten */
+.bell-season-toggle {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 124px);
+  left: 12px;
+  z-index: 7;
+}
+
+.bell-season-toggle.is-inside {
+  top: calc(env(safe-area-inset-top, 0px) + 68px);
+}
+
+.bell-season-toggle.has-holiday {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #b45309;
+}
+
+.bell-season-toggle[aria-pressed='true'] {
+  background: #fef9c3;
+  border-color: #d97706;
+  color: #92400e;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.34), 0 4px 14px rgba(15, 23, 42, 0.28);
+}
+
+.bell-season-panel {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 8;
+  max-width: 396px;
+  margin: 0 auto;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.80);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.44);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bell-season-panel.is-inside {
+  top: calc(env(safe-area-inset-top, 0px) + 120px);
+  bottom: auto;
+}
+
+.bell-season-panel.hidden {
+  display: none;
+}
+
+.bell-season-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 46px;
+  gap: 6px;
+}
+
+.bell-season-btn {
+  position: relative;
+  min-height: 46px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.20);
+  background: linear-gradient(180deg, rgba(51, 65, 85, 0.90) 0%, rgba(30, 41, 59, 0.92) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+}
+
+.bell-season-btn:active,
+.bell-holiday-btn:active {
+  transform: scale(0.94);
+}
+
+.bell-season-btn[aria-pressed='true'] {
+  background: linear-gradient(180deg, rgba(161, 98, 7, 0.95) 0%, rgba(113, 63, 18, 0.95) 100%);
+  border-color: #fde047;
+  box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.34), 0 4px 12px rgba(234, 179, 8, 0.26);
+}
+
+.bell-season-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.bell-holiday-clear {
+  width: 46px;
+  min-height: 46px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(203, 213, 225, 0.45);
+  background: rgba(30, 41, 59, 0.90);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.bell-holiday-clear:active {
+  transform: scale(0.92);
+}
+
+.bell-holiday-clear-svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.bell-holiday-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.bell-holiday-btn {
+  position: relative;
+  min-height: 46px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.20);
+  background: linear-gradient(180deg, rgba(51, 65, 85, 0.90) 0%, rgba(30, 41, 59, 0.92) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+}
+
+.bell-holiday-btn[aria-pressed='true'] {
+  background: linear-gradient(180deg, rgba(157, 23, 77, 0.92) 0%, rgba(88, 28, 135, 0.92) 100%);
+  border-color: #f9a8d4;
+  box-shadow: 0 0 0 2px rgba(244, 114, 182, 0.34), 0 4px 12px rgba(236, 72, 153, 0.28);
+}
+
+.bell-season-btn .bell-led,
+.bell-holiday-btn .bell-led {
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+}
+
+.bell-season-btn[aria-pressed='true'] .bell-led,
+.bell-holiday-btn[aria-pressed='true'] .bell-led {
+  background: #fde047;
+  box-shadow: 0 0 6px 2px rgba(253, 224, 71, 0.85);
+}
+
+.bell-season-svg,
+.bell-holiday-svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+
 @media (max-width: 390px) {
   .bell-top-actions {
     gap: 6px;
@@ -410,7 +568,8 @@
 
 @media (max-width: 385px) {
   .bell-top .game-round-btn,
-  .bell-weather-toggle {
+  .bell-weather-toggle,
+  .bell-season-toggle {
     width: 44px;
     height: 44px;
   }
@@ -419,12 +578,27 @@
     gap: 5px;
   }
 
-  .bell-weather-toggle {
+  .bell-weather-toggle,
+  .bell-season-toggle.is-inside {
     top: calc(env(safe-area-inset-top, 0px) + 62px);
+  }
+
+  .bell-season-toggle {
+    top: calc(env(safe-area-inset-top, 0px) + 114px);
+  }
+
+  .bell-season-panel.is-inside {
+    top: calc(env(safe-area-inset-top, 0px) + 112px);
   }
 
   .bell-weather-btn {
     min-height: 48px;
+  }
+
+  .bell-season-btn,
+  .bell-holiday-btn,
+  .bell-holiday-clear {
+    min-height: 44px;
   }
 }
 
@@ -463,5 +637,11 @@
   .bell-action-btn {
     min-height: 54px;
     border-radius: 15px;
+  }
+
+  .bell-season-btn,
+  .bell-holiday-btn,
+  .bell-holiday-clear {
+    min-height: 44px;
   }
 }

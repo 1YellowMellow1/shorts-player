@@ -8,6 +8,26 @@ export const FIXED_DT = 1 / 60;
 export const TIMES_OF_DAY = ['morning', 'day', 'evening', 'night'];
 export const VIEWS = ['inside', 'outside'];
 export const WEATHER_TYPES = ['clouds', 'rain', 'storm', 'snow', 'hail', 'wind', 'fog', 'rainbow'];
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+export const HOLIDAYS = [
+  'none',
+  'christmas',
+  'newyear',
+  'easter',
+  'halloween',
+  'martin',
+  'carnival',
+  'advent',
+  'birthday',
+];
+
+export function normalizeSeason(val) {
+  return SEASONS.includes(val) ? val : 'summer';
+}
+
+export function normalizeHoliday(val) {
+  return HOLIDAYS.includes(val) ? val : 'none';
+}
 
 export function normalizeWeather(savedWeather = {}) {
   const out = {};
@@ -95,6 +115,13 @@ function createSingleBellState(spec) {
     wheelAngle: 0,
     creakCooldown: 0,
     prevVelSign: 0,
+    vibAmp: 0,
+    vibPhase: 0,
+    ropeWave: 0,
+    ropeWaveVel: 0,
+    tasselAngle: 0,
+    tasselVel: 0,
+    motorSpin: 0,
   };
 }
 
@@ -104,6 +131,8 @@ export function createBellState(saved = {}) {
   const lampOn = Boolean(saved.lampOn ?? false);
   const view = VIEWS.includes(saved.view) ? saved.view : 'inside';
   const weather = normalizeWeather(saved.weather);
+  const season = normalizeSeason(saved.season);
+  const holiday = normalizeHoliday(saved.holiday);
   const darkTarget = weather.storm ? 1 : (weather.rain || weather.hail) ? 0.65 : weather.clouds ? 0.42 : 0;
 
   return {
@@ -121,6 +150,10 @@ export function createBellState(saved = {}) {
     viewAnim: view === 'outside' ? 1 : 0,
     weather,
     weatherOpen: false,
+    season,
+    holiday,
+    seasonOpen: false,
+    festiveBurst: 0,
     lightning: {
       flash: 0,
       timer: 1.4,
@@ -134,12 +167,17 @@ export function createBellState(saved = {}) {
     rainbowGlow: 0,
     cloudShift: 0,
     shootingStars: [],
-    snowCover: weather.snow ? 1 : 0,
+    snowCover: weather.snow ? 1 : season === 'winter' ? 0.72 : 0,
     fogAnim: weather.fog ? 1 : 0,
     rainbowAnim: weather.rainbow ? 1 : 0,
     stormDarkAnim: darkTarget,
     weathervaneAngle: 0,
     weathervaneVel: 0,
+    lampAngle: 0,
+    lampVel: 0,
+    gearAngle: 0,
+    gearVel: 0,
+    clockHandAnim: 0,
     time: 0,
     birdCooldown: 0,
     birds: [],
@@ -222,6 +260,8 @@ export function bellAction(state, action) {
     }
     const baseBoost = spec.omega0 * 0.62 * strength;
     bell.vel = clamp(bell.vel + dir * baseBoost, -spec.omega0 * 1.55, spec.omega0 * 1.55);
+    bell.ropeWaveVel = clamp(bell.ropeWaveVel + dir * 9.5 * strength, -18, 18);
+    bell.tasselVel = clamp(bell.tasselVel - dir * 5.2 * strength, -10, 10);
     return { ok: true, bellId: spec.id, dir };
   }
 
@@ -230,6 +270,7 @@ export function bellAction(state, action) {
     state.hammer.active = true;
     state.hammer.phase = 0;
     state.hammer.cooldown = HAMMER_COOLDOWN;
+    state.gearVel = clamp(state.gearVel + 5.0, -14, 14);
     state.hammerQueue.push({
       at: state.time + HAMMER_STRIKE_DELAY,
       bellId: 'big',
@@ -245,6 +286,8 @@ export function bellAction(state, action) {
       state.clock.hour = (state.clock.hour % 12) + 1;
     }
     state.clock.flash = 1;
+    state.clockHandAnim = 1;
+    state.gearVel = clamp(state.gearVel + 7.5, -14, 14);
     // Offene Uhrschläge ersetzen, damit schnelles Antippen sauber bleibt
     state.hammerQueue = state.hammerQueue.filter((item) => item.kind !== 'quarter' && item.kind !== 'hour');
     const qCount = state.clock.quarter === 0 ? 4 : state.clock.quarter;
@@ -273,6 +316,7 @@ export function bellAction(state, action) {
 
   if (action.type === 'chime') {
     state.hammerQueue = state.hammerQueue.filter((item) => item.kind !== 'chime');
+    state.gearVel = clamp(state.gearVel + 6.0, -14, 14);
     const motif = ['small', 'mid', 'big', 'mid'];
     motif.forEach((bellId, idx) => {
       state.hammerQueue.push({
@@ -309,15 +353,23 @@ export function bellAction(state, action) {
 
   if (action.type === 'toggleView') {
     state.view = state.view === 'outside' ? 'inside' : 'outside';
-    if (state.view === 'inside') state.weatherOpen = false;
+    state.weatherOpen = false;
+    state.seasonOpen = false;
     return { ok: true, view: state.view };
   }
 
   if (action.type === 'setView') {
     if (!VIEWS.includes(action.view)) return { ok: false };
     state.view = action.view;
-    if (state.view === 'inside') state.weatherOpen = false;
+    state.weatherOpen = false;
+    state.seasonOpen = false;
     return { ok: true, view: state.view };
+  }
+
+  if (action.type === 'closePanels') {
+    state.weatherOpen = false;
+    state.seasonOpen = false;
+    return { ok: true };
   }
 
   if (action.type === 'toggleWeather') {
@@ -345,7 +397,37 @@ export function bellAction(state, action) {
       return { ok: false, weatherOpen: false };
     }
     state.weatherOpen = !state.weatherOpen;
+    if (state.weatherOpen) state.seasonOpen = false;
     return { ok: true, weatherOpen: state.weatherOpen };
+  }
+
+  if (action.type === 'setSeason') {
+    if (!SEASONS.includes(action.season)) return { ok: false };
+    state.season = action.season;
+    state.seasonOpen = false;
+    return { ok: true, season: state.season };
+  }
+
+  if (action.type === 'setHoliday') {
+    if (!HOLIDAYS.includes(action.holiday)) return { ok: false };
+    if (action.holiday === state.holiday && action.holiday !== 'none') {
+      state.holiday = 'none';
+    } else {
+      state.holiday = action.holiday;
+    }
+    state.seasonOpen = false;
+    return { ok: true, holiday: state.holiday };
+  }
+
+  if (action.type === 'toggleSeasonPanel') {
+    state.seasonOpen = !state.seasonOpen;
+    if (state.seasonOpen) state.weatherOpen = false;
+    return { ok: true, seasonOpen: state.seasonOpen };
+  }
+
+  if (action.type === 'triggerFestiveBurst') {
+    state.festiveBurst = 1.0;
+    return { ok: true };
   }
 
   if (action.type === 'triggerLightning') {
@@ -468,6 +550,8 @@ function stepSingle(state, dt, events) {
             state.hammer.phase = 0.31;
           }
           bell.strikeFlash = Math.max(bell.strikeFlash, 0.9);
+          bell.vibAmp = Math.max(bell.vibAmp, 0.55 + 0.45 * item.strength);
+          state.gearVel = clamp(state.gearVel + 2.4, -14, 14);
           state.rings.push({
             bellId: item.bellId,
             side: 1,
@@ -526,6 +610,26 @@ function stepSingle(state, dt, events) {
     bell.strikeFlash = Math.max(0, bell.strikeFlash - dt * 3.2);
     bell.creakCooldown = Math.max(0, bell.creakCooldown - dt);
 
+    // Sekundaere Anzeige-Physik: Bronze-Vibration, Seilwelle, Quasten-Pendel, Motor-Riemen
+    if (bell.vibAmp > 0.002) {
+      bell.vibAmp *= Math.exp(-11 * dt);
+      bell.vibPhase += dt * 42 * Math.PI * 2;
+      if (bell.vibAmp < 0.003) bell.vibAmp = 0;
+    }
+    const ropeDrive = bell.vel * 0.65 - bell.ropeWave * 28 - bell.ropeWaveVel * 5.2;
+    bell.ropeWaveVel += ropeDrive * dt;
+    bell.ropeWave = clamp(bell.ropeWave + bell.ropeWaveVel * dt, -1.6, 1.6);
+
+    const tasselDrive = -bell.tasselAngle * 18 - bell.tasselVel * 3.2 + bell.ropeWaveVel * 0.52;
+    bell.tasselVel += tasselDrive * dt;
+    bell.tasselAngle = clamp(bell.tasselAngle + bell.tasselVel * dt, -0.55, 0.55);
+
+    if (bell.motorOn) {
+      bell.motorSpin += dt * (4.2 + Math.abs(bell.vel) * 1.2);
+    } else if (Math.abs(bell.vel) > 0.08) {
+      bell.motorSpin += dt * Math.abs(bell.vel) * 0.5;
+    }
+
     // Dezentes Holzknarren an den Umkehrpunkten beim kräftigen Schwingen
     const velSign = Math.abs(bell.vel) > 0.15 ? Math.sign(bell.vel) : 0;
     if (velSign !== 0 && bell.prevVelSign !== 0 && velSign !== bell.prevVelSign) {
@@ -559,6 +663,7 @@ function stepSingle(state, dt, events) {
         const strength = clamp((impact - 0.15) / 3.0 + Math.abs(bell.angle) * 0.34, 0.24, 1.0);
         bell.lastStrikeRight = state.time;
         bell.strikeFlash = 1;
+        bell.vibAmp = Math.max(bell.vibAmp, 0.55 + 0.45 * strength);
         state.rings.push({ bellId: spec.id, side: 1, age: 0, maxAge: 1.45, strength });
         events.strikes.push({ bellId: spec.id, side: 1, strength, angle: bell.angle });
         if (state.louversOpen && strength >= 0.56 && state.birdCooldown <= 0) {
@@ -579,6 +684,7 @@ function stepSingle(state, dt, events) {
         const strength = clamp((impact - 0.15) / 3.0 + Math.abs(bell.angle) * 0.34, 0.24, 1.0);
         bell.lastStrikeLeft = state.time;
         bell.strikeFlash = 1;
+        bell.vibAmp = Math.max(bell.vibAmp, 0.55 + 0.45 * strength);
         state.rings.push({ bellId: spec.id, side: -1, age: 0, maxAge: 1.45, strength });
         events.strikes.push({ bellId: spec.id, side: -1, strength, angle: bell.angle });
         if (state.louversOpen && strength >= 0.56 && state.birdCooldown <= 0) {
@@ -611,6 +717,27 @@ function stepSingle(state, dt, events) {
   state.windGust.strength *= Math.exp(-1.9 * dt);
   if (state.windGust.strength < 0.02) state.windGust.strength = 0;
 
+  // Gekoppeltes Laternen-Pendel (sanftes Eigenpendeln + Glockenstube + Wind bei offenen Luken)
+  const bigBell = state.bells.big;
+  const windPush =
+    state.louverAnim *
+    ((state.weather.wind ? 0.52 : 0.04) * Math.sin(state.time * 1.65) +
+      state.windGust.dir * state.windGust.strength * 0.75);
+  const lampTargetForce =
+    -state.lampAngle * 5.8 -
+    state.lampVel * 1.15 +
+    bigBell.vel * 0.065 +
+    windPush +
+    Math.sin(state.time * 0.85) * 0.08;
+  state.lampVel += lampTargetForce * dt;
+  state.lampAngle = clamp(state.lampAngle + state.lampVel * dt, -0.35, 0.35);
+
+  // Uhrwerk-Zahnrad und Zeiger-Nachfedern
+  state.gearVel *= Math.exp(-2.8 * dt);
+  if (Math.abs(state.gearVel) < 0.01) state.gearVel = 0;
+  state.gearAngle += state.gearVel * dt;
+  state.clockHandAnim = Math.max(0, state.clockHandAnim - dt * 3.0);
+
   // Sonnenstrahlen, Regenbogen-Glanz & Sternschnuppen
   state.sunPulse = Math.max(0, state.sunPulse - dt * 1.35);
   if (state.sunPulse > 0.05) {
@@ -628,11 +755,15 @@ function stepSingle(state, dt, events) {
     state.shootingStars = alive;
   }
 
-  // Weiche Wetter-Uebergaenge
+  // Festliche Impulse und weiche Wetter-/Jahreszeiten-Uebergaenge
+  state.festiveBurst = Math.max(0, state.festiveBurst - dt * 1.8);
+  const snowFloor = state.season === 'winter' ? 0.72 : 0;
   if (state.weather.snow) {
     state.snowCover = Math.min(1, state.snowCover + dt * 0.22);
-  } else {
-    state.snowCover = Math.max(0, state.snowCover - dt * 0.35);
+  } else if (state.snowCover > snowFloor) {
+    state.snowCover = Math.max(snowFloor, state.snowCover - dt * 0.35);
+  } else if (state.snowCover < snowFloor) {
+    state.snowCover = Math.min(snowFloor, state.snowCover + dt * 0.38);
   }
   const targetFog = state.weather.fog ? 1 : 0;
   state.fogAnim += (targetFog - state.fogAnim) * Math.min(1, dt * 1.4);

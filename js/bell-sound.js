@@ -712,6 +712,74 @@ export function createBellSound(options = {}) {
     }
   }
 
+  function playFirework() {
+    if (muted || !ctx || !noiseBuffer || !master) return;
+    fxCount += 1;
+    const now = ctx.currentTime;
+    // Tiefer kurzer Knall (Bandpass-Rauschen)
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(520, now);
+    bp.frequency.exponentialRampToValueAtTime(120, now + 0.32);
+    bp.Q.value = 0.85;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.18, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+    src.connect(bp).connect(g).connect(master);
+    src.start(now);
+    src.stop(now + 0.46);
+
+    // Kurzer Sub-Impuls
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(118, now);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.exponentialRampToValueAtTime(0.14, now + 0.006);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    sub.connect(sg).connect(master);
+    sub.start(now);
+    sub.stop(now + 0.24);
+
+    // 4 feine Knister-Fuenkchen
+    for (let i = 0; i < 4; i += 1) {
+      const t = now + 0.05 + i * 0.065;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(2200 + i * 310, t);
+      osc.frequency.exponentialRampToValueAtTime(1050, t + 0.036);
+      const cg = ctx.createGain();
+      cg.gain.setValueAtTime(0.0001, t);
+      cg.gain.exponentialRampToValueAtTime(0.038, t + 0.004);
+      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.048);
+      osc.connect(cg).connect(master);
+      osc.start(t);
+      osc.stop(t + 0.055);
+    }
+  }
+
+  function playPop() {
+    if (muted || !ctx || !master) return;
+    fxCount += 1;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.025);
+    osc.frequency.exponentialRampToValueAtTime(140, now + 0.07);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.14, now + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+    osc.connect(g).connect(master);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
   function getDebugMetrics() {
     let rms = 0;
     let peak = 0;
@@ -762,6 +830,8 @@ export function createBellSound(options = {}) {
     playRainbowChime,
     playSnowSlide,
     playSparkle,
+    playFirework,
+    playPop,
     playStrike,
     playSwitch,
     playRopePull,
