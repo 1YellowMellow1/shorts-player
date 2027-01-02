@@ -1731,52 +1731,52 @@ export function createBellGame({
     const lipY = topY + bellH * 0.80;
     const hwLip = bellW * 0.50;
 
-    // 6. Vorgerenderter 3D-Bronze-Glocken-Sprite
-    ctx.drawImage(sprite.canvas, -sprite.cx, topY - sprite.topY, sprite.width, sprite.height);
-
-    // 7. Dynamische perspektivische Glocken-Muendung (hohler Innenraum beim Schwingen)
-    const cavityH = bellH * (0.045 + Math.abs(Math.sin(bell.angle)) * 0.095);
+    // 6. Dunkle Glocken-Muendung (hohler Innenraum hinter dem Bronze-Mantel)
+    const cavityH = bellH * (0.055 + Math.abs(Math.sin(bell.angle)) * 0.085);
     ctx.save();
     ctx.fillStyle = '#1b0f05';
     ctx.beginPath();
-    ctx.ellipse(0, lipY + bellH * 0.015, hwLip * 0.92, cavityH, 0, 0, TAU);
+    ctx.ellipse(0, lipY + bellH * 0.035, hwLip * 0.92, cavityH, 0, 0, TAU);
     ctx.fill();
     ctx.strokeStyle = 'rgba(218, 168, 72, 0.58)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.ellipse(0, lipY + bellH * 0.015, hwLip * 0.94, cavityH, 0, 0, Math.PI);
+    ctx.ellipse(0, lipY + bellH * 0.035, hwLip * 0.94, cavityH, 0, 0, Math.PI);
     ctx.stroke();
     ctx.restore();
 
-    // 8. Wandernder Lichtglanz ueber die Bronze-Woelbung
-    const glintX = -hwLip * 0.24 + Math.sin(bell.angle) * hwLip * 0.34;
+    // 7. Eisen-Kloeppel (VOR dem Glockenmantel gezeichnet -> Stange liegt sauber im Inneren!)
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 246, 206, 0.14)';
-    ctx.beginPath();
-    ctx.ellipse(glintX, topY + bellH * 0.42, hwLip * 0.14, bellH * 0.32, Math.sin(bell.angle) * 0.12, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-
-    // 9. Eisen-Kloeppel (schwingt plastisch aus der hohlen Muendung heraus)
-    ctx.save();
-    ctx.translate(0, lipY - bellH * 0.22);
-    ctx.rotate(bell.clapperAngle * 0.92);
-    const stemLen = bellH * 0.30;
+    ctx.translate(0, topY + 6);
+    ctx.rotate(bell.clapperAngle);
+    const clapperLen = bellH * 0.89;
     ctx.strokeStyle = '#27272a';
     ctx.lineWidth = Math.max(3, 4.6 * bLayout.size * sc);
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(0, stemLen);
+    ctx.lineTo(0, clapperLen);
     ctx.stroke();
     const ballR = Math.max(5.5, 9 * bLayout.size * sc);
-    const cg = ctx.createRadialGradient(-ballR * 0.32, stemLen - ballR * 0.32, 1, 0, stemLen, ballR);
+    const cg = ctx.createRadialGradient(-ballR * 0.32, clapperLen - ballR * 0.32, 1, 0, clapperLen, ballR);
     cg.addColorStop(0, '#d4d4d8');
     cg.addColorStop(0.5, '#52525b');
     cg.addColorStop(1, '#18181b');
     ctx.fillStyle = cg;
     ctx.beginPath();
-    ctx.arc(0, stemLen, ballR, 0, TAU);
+    ctx.arc(0, clapperLen, ballR, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // 8. Vorgerenderter 3D-Bronze-Glocken-Sprite (verdeckt obere Kloeppel-Stange sauber)
+    ctx.drawImage(sprite.canvas, -sprite.cx, topY - sprite.topY, sprite.width, sprite.height);
+
+    // 9. Wandernder Lichtglanz ueber die Bronze-Woelbung
+    const glintX = -hwLip * 0.24 + Math.sin(bell.angle) * hwLip * 0.34;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 246, 206, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(glintX, topY + bellH * 0.42, hwLip * 0.14, bellH * 0.32, Math.sin(bell.angle) * 0.12, 0, TAU);
     ctx.fill();
     ctx.restore();
 
@@ -2843,6 +2843,8 @@ export function createBellGame({
     drawLightShaftsAndDust();
     drawClock();
     drawLamp();
+    // Feste Feiertagsdeko an Balken & Fensterbank HINTER den Glocken und Seilen
+    festiveRenderer.drawInsideChamberBackdrop(ctx, state, layout, getArchBounds());
     // Seile hinter den Glocken, Quasten griffbereit vorne
     drawRopes();
     drawSingleBell(layout.bells.mid);
@@ -2850,7 +2852,8 @@ export function createBellGame({
     drawSingleBell(layout.bells.big);
     drawSoundRings();
     drawBellSparks();
-    festiveRenderer.drawInsideChamberHoliday(ctx, state, layout, getArchBounds());
+    // Schwebende Vordergrund-Effekte (Luftballons, Konfetti)
+    festiveRenderer.drawInsideChamberForeground(ctx, state, layout);
     drawTassels();
   }
 

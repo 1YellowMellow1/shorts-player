@@ -1079,7 +1079,7 @@ export function createFestiveRenderer() {
     }
   }
 
-  function drawInsideChamberHoliday(ctx, state, layout, arch) {
+  function drawInsideChamberBackdrop(ctx, state, layout, arch) {
     const h = state.holiday;
     if (!h || h === 'none') return;
 
@@ -1155,6 +1155,11 @@ export function createFestiveRenderer() {
       ctx.fillRect(bx - 2, by - 3, 16, 5);
     } else if (h === 'birthday') {
       drawBunting(ctx, arch.winX + 6, layout.beam1Y - 8, arch.winX + arch.winW - 6, layout.beam1Y - 8, 22, 8);
+    }
+  }
+
+  function drawInsideChamberForeground(ctx, state, layout) {
+    if (state.holiday === 'birthday') {
       for (let i = 0; i < 4; i += 1) {
         const b = balloons[i];
         if (!b.active) continue;
@@ -1193,6 +1198,11 @@ export function createFestiveRenderer() {
     }
   }
 
+  function drawInsideChamberHoliday(ctx, state, layout, arch) {
+    drawInsideChamberBackdrop(ctx, state, layout, arch);
+    drawInsideChamberForeground(ctx, state, layout);
+  }
+
   return {
     step,
     spawnFirework,
@@ -1204,6 +1214,8 @@ export function createFestiveRenderer() {
     drawOutsideSkyHoliday,
     drawOutsideForegroundHoliday,
     drawInsideWindowFestive,
+    drawInsideChamberBackdrop,
+    drawInsideChamberForeground,
     drawInsideChamberHoliday,
   };
 }
