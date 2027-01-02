@@ -7,11 +7,19 @@
 import {
   BELLS,
   BELL_MAP,
+  WEATHER_TYPES,
   createBellState,
   bellAction,
   stepBellState,
 } from './bell-logic.js';
 import { createBellSound } from './bell-sound.js';
+import {
+  WEATHER_SPECS,
+  buildWeatherToggleIcon,
+  buildWeatherIcon,
+  buildClearWeatherIcon,
+  createWeatherRenderer,
+} from './bell-weather.js';
 
 const PREFS_KEY = 'shorts_player_bell_prefs_v1';
 const TAU = Math.PI * 2;
@@ -36,6 +44,8 @@ function savePrefs(state) {
         timeOfDay: state.timeOfDay,
         lampOn: state.lampOn,
         louversOpen: state.louversOpen,
+        view: state.view,
+        weather: state.weather,
       })
     );
   } catch {
@@ -118,6 +128,162 @@ const STARS = [
   [0.21, 0.36, 1.1, 2.3],
   [0.79, 0.37, 1.2, 1.8],
 ];
+
+const OUTSIDE_STARS = [
+  [0.07, 0.14, 1.4, 0.3],
+  [0.16, 0.08, 1.7, 1.2],
+  [0.24, 0.22, 1.2, 2.4],
+  [0.31, 0.13, 1.8, 0.9],
+  [0.39, 0.07, 1.3, 1.8],
+  [0.48, 0.16, 1.5, 2.9],
+  [0.55, 0.09, 1.9, 0.5],
+  [0.63, 0.20, 1.2, 1.6],
+  [0.71, 0.11, 1.6, 2.2],
+  [0.82, 0.09, 1.3, 0.8],
+  [0.89, 0.21, 1.8, 3.0],
+  [0.12, 0.31, 1.1, 1.5],
+  [0.27, 0.37, 1.3, 2.7],
+  [0.68, 0.33, 1.2, 0.4],
+  [0.77, 0.41, 1.4, 1.9],
+  [0.93, 0.35, 1.1, 2.5],
+  [0.06, 0.45, 1.2, 0.7],
+  [0.86, 0.48, 1.3, 2.1],
+];
+
+const EXTERIOR_PALETTES = {
+  morning: {
+    horizonGlow: 'rgba(255, 224, 156, 0.36)',
+    farHill: '#7f9cb0',
+    midHill: '#638873',
+    nearHill: '#5e8c54',
+    nearHillShadow: '#436b3c',
+    treeDark: '#2f5c3a',
+    treeLight: '#4f8551',
+    trunk: '#5c3c24',
+    wallLight: '#e3d1b8',
+    wallMid: '#cab397',
+    wallDark: '#9e866b',
+    quoin: '#f0e2cd',
+    roofLight: '#5a6e7e',
+    roofDark: '#3c4c5a',
+    houseWall: '#f0e1c9',
+    houseWallAlt: '#e4d3be',
+    houseRoof: '#a95843',
+    houseRoofAlt: '#685952',
+    courtyardWall: '#bfa98d',
+    path: '#dfcea8',
+    windowLit: '#fde68a',
+    windowDark: '#3f4f63',
+    villageGlow: 0.25,
+    dialBg: '#fff8e7',
+  },
+  day: {
+    horizonGlow: 'rgba(255, 250, 220, 0.22)',
+    farHill: '#6f9ec2',
+    midHill: '#528b71',
+    nearHill: '#569447',
+    nearHillShadow: '#3c7132',
+    treeDark: '#276131',
+    treeLight: '#489142',
+    trunk: '#634128',
+    wallLight: '#dfd2bd',
+    wallMid: '#c4b196',
+    wallDark: '#8f7b62',
+    quoin: '#eee4d3',
+    roofLight: '#4e677a',
+    roofDark: '#2f4352',
+    houseWall: '#f5ece0',
+    houseWallAlt: '#e9dfd1',
+    houseRoof: '#b85a3a',
+    houseRoofAlt: '#5e5652',
+    courtyardWall: '#c2ae93',
+    path: '#e4d5b3',
+    windowLit: '#fef3c7',
+    windowDark: '#3a546d',
+    villageGlow: 0.0,
+    dialBg: '#fffaf0',
+  },
+  evening: {
+    horizonGlow: 'rgba(251, 146, 60, 0.34)',
+    farHill: '#624264',
+    midHill: '#4c344f',
+    nearHill: '#39463b',
+    nearHillShadow: '#232e27',
+    treeDark: '#1f2c27',
+    treeLight: '#364a38',
+    trunk: '#382518',
+    wallLight: '#c79878',
+    wallMid: '#966c55',
+    wallDark: '#5b4036',
+    quoin: '#deb292',
+    roofLight: '#4d4158',
+    roofDark: '#2c2536',
+    houseWall: '#b98f7a',
+    houseWallAlt: '#9f7c6f',
+    houseRoof: '#753939',
+    houseRoofAlt: '#433339',
+    courtyardWall: '#846252',
+    path: '#9e7e67',
+    windowLit: '#fdba74',
+    windowDark: '#2b2438',
+    villageGlow: 0.85,
+    dialBg: '#ffefc7',
+  },
+  night: {
+    horizonGlow: 'rgba(56, 86, 148, 0.24)',
+    farHill: '#17233f',
+    midHill: '#142038',
+    nearHill: '#152524',
+    nearHillShadow: '#0b1617',
+    treeDark: '#0d191b',
+    treeLight: '#172b28',
+    trunk: '#1f1814',
+    wallLight: '#5a657d',
+    wallMid: '#414a60',
+    wallDark: '#252c3c',
+    quoin: '#727e96',
+    roofLight: '#28344b',
+    roofDark: '#151c2b',
+    houseWall: '#394154',
+    houseWallAlt: '#31384a',
+    houseRoof: '#2b2633',
+    houseRoofAlt: '#1e2230',
+    courtyardWall: '#384152',
+    path: '#444e61',
+    windowLit: '#fde08a',
+    windowDark: '#141a26',
+    villageGlow: 1.0,
+    dialBg: '#fef3c7',
+  },
+};
+
+function buildViewIcon(view) {
+  const svg = svgEl('svg', { viewBox: '0 0 24 24', class: 'bell-top-svg', 'aria-hidden': 'true' });
+  if (view === 'outside') {
+    // Glocken-Symbol: zurueck in die Glockenstube
+    svgEl('rect', { x: 8.5, y: 3.5, width: 7, height: 2.6, rx: 1.2, fill: '#7c4a21' }, svg);
+    svgEl('path', {
+      d: 'M12 6.2 C8.4 6.2 7.4 9.5 7.1 13.6 L4.8 17.6 H19.2 L16.9 13.6 C16.6 9.5 15.6 6.2 12 6.2 Z',
+      fill: '#d99b38',
+      stroke: '#5b3610',
+      'stroke-width': 1.4,
+      'stroke-linejoin': 'round',
+    }, svg);
+    svgEl('circle', { cx: 12, cy: 19.6, r: 2, fill: '#334155' }, svg);
+  } else {
+    // Kirchturm-Silhouette: nach draussen in die Ferne
+    svgEl('path', {
+      d: 'M12 2.5 L8.5 9.2 H15.5 Z',
+      fill: 'currentColor',
+      opacity: 0.9,
+    }, svg);
+    svgEl('rect', { x: 8.5, y: 9.2, width: 7, height: 10.2, rx: 0.6, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8 }, svg);
+    svgEl('circle', { cx: 12, cy: 13.1, r: 1.7, fill: 'currentColor' }, svg);
+    svgEl('path', { d: 'M10.4 19.4 V16.8 A1.6 1.6 0 0 1 13.6 16.8 V19.4', fill: 'currentColor' }, svg);
+    svgEl('path', { d: 'M3.5 20.2 Q12 17.6 20.5 20.2', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round' }, svg);
+  }
+  return svg;
+}
 
 function buildTimeIcon(timeOfDay) {
   const svg = svgEl('svg', { viewBox: '0 0 24 24', class: 'bell-top-svg', 'aria-hidden': 'true' });
@@ -240,9 +406,12 @@ export function createBellGame({
 }) {
   const stage = root.querySelector('#bell-stage');
   const canvas = root.querySelector('#bell-canvas');
-  const ctx = canvas.getContext('2d');
+  let ctx = canvas.getContext('2d');
   const dock = root.querySelector('#bell-dock');
+  const weatherToggleBtn = root.querySelector('#bell-weather-toggle');
+  const weatherPanel = root.querySelector('#bell-weather-panel');
   const closeBtn = root.querySelector('#bell-close');
+  const viewBtn = root.querySelector('#bell-view');
   const timeBtn = root.querySelector('#bell-time');
   const lampBtn = root.querySelector('#bell-lamp');
   const louversBtn = root.querySelector('#bell-louvers');
@@ -252,6 +421,7 @@ export function createBellGame({
 
   const sound = createBellSound();
   const state = createBellState(loadPrefs());
+  const weatherRenderer = createWeatherRenderer();
 
   let open = false;
   let ignoringBackPop = false;
@@ -263,12 +433,113 @@ export function createBellGame({
   let layout = null;
   let staticLayer = null;
   let staticLayerKey = '';
+  let outsideStaticLayer = null;
+  let outsideStaticLayerKey = '';
+  let transitionCanvas = null;
   let dockRendered = false;
+  let weatherRendered = false;
   let activeDrag = null;
   let introWiggleTime = 0;
 
   const motorButtons = {};
+  const weatherButtons = {};
   let pealBtn = null;
+
+  function hasAnyWeather() {
+    return WEATHER_TYPES.some((id) => state.weather[id]);
+  }
+
+  function renderWeatherPanel() {
+    if (!weatherPanel) return;
+    if (weatherRendered) {
+      updateWeatherUI();
+      return;
+    }
+    weatherRendered = true;
+    weatherPanel.textContent = '';
+
+    const head = document.createElement('div');
+    head.className = 'bell-weather-head';
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.id = 'bell-weather-clear';
+    clearBtn.className = 'bell-weather-clear';
+    clearBtn.setAttribute('aria-label', 'Alle Wetter ausschalten');
+    clearBtn.appendChild(buildClearWeatherIcon());
+    clearBtn.addEventListener('click', () => {
+      sound.resume();
+      bellAction(state, { type: 'clearWeather' });
+      sound.setWeather(state.weather);
+      sound.playSwitch(false);
+      savePrefs(state);
+      diagnostics?.incrementStat('bell', 'actions');
+      diagnostics?.recordEvent('bell', 'action', { action: 'clearWeather' });
+      updateWeatherUI();
+    });
+    head.appendChild(clearBtn);
+
+    const grid = document.createElement('div');
+    grid.className = 'bell-weather-grid';
+    for (const spec of WEATHER_SPECS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bell-weather-btn';
+      btn.dataset.weather = spec.id;
+      btn.setAttribute('aria-pressed', String(Boolean(state.weather[spec.id])));
+      btn.setAttribute('aria-label', `${spec.label} einschalten`);
+      const led = document.createElement('span');
+      led.className = 'bell-led';
+      led.setAttribute('aria-hidden', 'true');
+      btn.appendChild(led);
+      btn.appendChild(buildWeatherIcon(spec.id));
+      btn.addEventListener('click', () => {
+        sound.resume();
+        const res = bellAction(state, { type: 'toggleWeather', id: spec.id });
+        if (res.ok) {
+          sound.setWeather(state.weather);
+          sound.playSwitch(res.active);
+          savePrefs(state);
+          diagnostics?.incrementStat('bell', 'actions');
+          diagnostics?.recordEvent('bell', 'action', {
+            action: 'toggleWeather',
+            id: spec.id,
+            active: res.active,
+          });
+        }
+        updateWeatherUI();
+      });
+      weatherButtons[spec.id] = btn;
+      grid.appendChild(btn);
+    }
+
+    weatherPanel.append(head, grid);
+    updateWeatherUI();
+  }
+
+  function updateWeatherUI() {
+    const isOutside = state.view === 'outside';
+    const any = hasAnyWeather();
+
+    if (weatherToggleBtn) {
+      weatherToggleBtn.classList.toggle('hidden', !isOutside);
+      weatherToggleBtn.classList.toggle('has-active', any);
+      weatherToggleBtn.setAttribute('aria-pressed', String(isOutside && state.weatherOpen));
+      weatherToggleBtn.textContent = '';
+      weatherToggleBtn.appendChild(buildWeatherToggleIcon(any));
+    }
+
+    if (weatherPanel) {
+      weatherPanel.classList.toggle('hidden', !isOutside || !state.weatherOpen);
+    }
+
+    for (const spec of WEATHER_SPECS) {
+      const btn = weatherButtons[spec.id];
+      if (!btn) continue;
+      const active = Boolean(state.weather[spec.id]);
+      btn.setAttribute('aria-pressed', String(active));
+      btn.setAttribute('aria-label', `${spec.label} ${active ? 'ausschalten' : 'einschalten'}`);
+    }
+  }
 
   function renderDock() {
     if (dockRendered) {
@@ -387,6 +658,16 @@ export function createBellGame({
   }
 
   function updateTopButtons() {
+    if (viewBtn) {
+      viewBtn.textContent = '';
+      viewBtn.appendChild(buildViewIcon(state.view));
+      viewBtn.setAttribute('aria-pressed', String(state.view === 'outside'));
+      viewBtn.setAttribute(
+        'aria-label',
+        state.view === 'outside' ? 'In die Glockenstube wechseln' : 'Turm von außen ansehen'
+      );
+    }
+
     const timeLabels = {
       morning: 'Tageszeit: Morgen',
       day: 'Tageszeit: Mittag',
@@ -408,9 +689,12 @@ export function createBellGame({
     const muted = isMuted();
     sound.setMuted(muted);
     sound.setLouvers(state.louversOpen);
+    sound.setView(state.view);
+    sound.setWeather(state.weather);
     muteOn.classList.toggle('hidden', muted);
     muteOff.classList.toggle('hidden', !muted);
     muteBtn.setAttribute('aria-label', muted ? 'Ton einschalten' : 'Ton ausschalten');
+    updateWeatherUI();
   }
 
   function computeLayout() {
@@ -467,6 +751,8 @@ export function createBellGame({
       };
     }
 
+    const outside = computeOutsideLayout(w, h, topSafe);
+
     layout = {
       w,
       h,
@@ -486,6 +772,140 @@ export function createBellGame({
       lampX: archLeft + archW * 0.22,
       lampY: clockY + 6,
       bells,
+      outside,
+    };
+  }
+
+  function computeOutsideLayout(w, h, topSafe) {
+    const horizonY = h * 0.78;
+    const hillTopY = h * 0.73;
+    const usableH = Math.max(220, hillTopY - topSafe);
+    const towerCenterX = w * 0.42;
+    const towerW = Math.max(76, Math.min(w * 0.27, 122, usableH * 0.41));
+
+    const spireTipY = Math.max(topSafe + 34, topSafe + usableH * 0.14);
+    const eavesY = spireTipY + Math.max(66, (hillTopY - spireTipY) * 0.32);
+    const belfryTopY = eavesY + Math.max(9, usableH * 0.028);
+    const belfryBottomY = eavesY + Math.max(60, (hillTopY - eavesY) * 0.40);
+    const belfryH = belfryBottomY - belfryTopY;
+    const belfryCenterY = (belfryTopY + belfryBottomY) * 0.5;
+
+    const archPad = towerW * 0.085;
+    const archGap = towerW * 0.055;
+    const sideW = (towerW - archPad * 2 - archGap * 2) * 0.30;
+    const midW = (towerW - archPad * 2 - archGap * 2) * 0.40;
+    const startX = towerCenterX - towerW / 2 + archPad;
+    const sideH = belfryH * 0.76;
+    const bigH = belfryH * 0.88;
+
+    const arches = {
+      mid: {
+        id: 'mid',
+        x: startX,
+        w: sideW,
+        top: belfryBottomY - sideH - belfryH * 0.04,
+        bottom: belfryBottomY - belfryH * 0.04,
+        h: sideH,
+      },
+      big: {
+        id: 'big',
+        x: startX + sideW + archGap,
+        w: midW,
+        top: belfryBottomY - bigH - belfryH * 0.04,
+        bottom: belfryBottomY - belfryH * 0.04,
+        h: bigH,
+      },
+      small: {
+        id: 'small',
+        x: startX + sideW + archGap + midW + archGap,
+        w: sideW,
+        top: belfryBottomY - sideH - belfryH * 0.04,
+        bottom: belfryBottomY - belfryH * 0.04,
+        h: sideH,
+      },
+    };
+
+    const clockZoneTop = belfryBottomY + 8;
+    const clockZoneH = hillTopY - clockZoneTop;
+    const clockR = Math.max(14, Math.min(towerW * 0.24, Math.max(18, clockZoneH) * 0.24));
+    const clockX = towerCenterX;
+    const clockY = clockZoneTop + clockR + Math.max(6, clockZoneH * 0.06);
+
+    const towerLeft = towerCenterX - towerW / 2;
+    const towerRight = towerCenterX + towerW / 2;
+    const towerBaseY = hillTopY + 26;
+
+    const belowCorniceY = clockY + clockR + 22;
+    const maxPortalH = Math.max(24, towerBaseY - belowCorniceY - 12);
+    const portalW = towerW * 0.36;
+    const portalH = Math.max(24, Math.min(44, maxPortalH));
+    const portal = {
+      x: towerCenterX - portalW / 2,
+      y: towerBaseY - portalH,
+      w: portalW,
+      h: portalH,
+      lanternX: towerCenterX,
+      lanternY: Math.max(clockY + clockR + 21, towerBaseY - portalH - 10),
+    };
+
+    const naveW = Math.min(w * 0.34, towerW * 1.48);
+    const naveH = Math.max(54, Math.min(92, usableH * 0.26));
+    const naveTopY = towerBaseY - naveH;
+    const nave = {
+      x: towerRight - 2,
+      y: naveTopY,
+      w: naveW,
+      h: naveH,
+      roofPeakY: naveTopY - Math.max(30, naveH * 0.50),
+      baseY: towerBaseY,
+      windows: [0.22, 0.50, 0.78].map((f) => ({
+        cx: towerRight - 2 + naveW * f,
+        w: Math.max(10, naveW * 0.12),
+        top: naveTopY + naveH * 0.22,
+        bottom: naveTopY + naveH * 0.68,
+      })),
+    };
+
+    const houses = [
+      { cx: w * 0.09, y: horizonY - 2, w: 38, h: 24, roofH: 15, alt: false, wins: 2 },
+      { cx: w * 0.21, y: horizonY + 8, w: 46, h: 29, roofH: 18, alt: true, wins: 2 },
+      { cx: w * 0.90, y: horizonY + 6, w: 40, h: 25, roofH: 15, alt: true, wins: 2 },
+    ];
+
+    const trees = [
+      { x: w * 0.06, y: h * 0.84, s: 1.0, kind: 'round' },
+      { x: w * 0.17, y: h * 0.81, s: 0.78, kind: 'pine' },
+      { x: towerLeft - 24, y: towerBaseY - 4, s: 0.92, kind: 'pine' },
+      { x: towerLeft - 46, y: towerBaseY + 10, s: 0.84, kind: 'round' },
+      { x: nave.x + nave.w + 18, y: towerBaseY + 4, s: 0.95, kind: 'round' },
+      { x: nave.x + nave.w + 40, y: h * 0.83, s: 0.82, kind: 'pine' },
+      { x: w * 0.93, y: h * 0.87, s: 1.05, kind: 'round' },
+    ];
+
+    return {
+      w,
+      horizonY,
+      hillTopY,
+      towerCenterX,
+      towerLeft,
+      towerRight,
+      towerW,
+      towerBaseY,
+      spireTipY,
+      eavesY,
+      belfryTopY,
+      belfryBottomY,
+      belfryCenterY,
+      arches,
+      clockX,
+      clockY,
+      clockR,
+      portal,
+      nave,
+      houses,
+      trees,
+      vaneX: towerCenterX,
+      vaneY: spireTipY - 18,
     };
   }
 
@@ -499,6 +919,7 @@ export function createBellGame({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     computeLayout();
     staticLayerKey = '';
+    outsideStaticLayerKey = '';
     draw();
   }
 
@@ -741,6 +1162,7 @@ export function createBellGame({
     traceArchPath(ctx, arch);
     ctx.clip();
     drawSky(pal, arch.winX, arch.winTop, arch.winW, arch.winH);
+    weatherRenderer.drawInsideWindowWeather(ctx, state, arch);
     drawLouvers(arch.winX, arch.winTop + arch.winH * 0.28, arch.winW, arch.winH * 0.72);
     ctx.restore();
   }
@@ -1229,9 +1651,714 @@ export function createBellGame({
     }
   }
 
-  function draw() {
-    if (!layout) return;
-    const pal = SKY_PALETTES[state.timeOfDay] || SKY_PALETTES.day;
+  function tracePointedArch(target, x, top, w, bottom) {
+    const midX = x + w * 0.5;
+    const springY = top + w * 0.46;
+    target.beginPath();
+    target.moveTo(x, bottom);
+    target.lineTo(x, springY);
+    target.quadraticCurveTo(x, top + 4, midX, top);
+    target.quadraticCurveTo(x + w, top + 4, x + w, springY);
+    target.lineTo(x + w, bottom);
+    target.closePath();
+  }
+
+  function ensureOutsideStaticLayer(epal) {
+    const key = `${canvas.width}x${canvas.height}:${state.timeOfDay}`;
+    if (outsideStaticLayer && outsideStaticLayerKey === key) return outsideStaticLayer;
+    if (!outsideStaticLayer) outsideStaticLayer = document.createElement('canvas');
+    outsideStaticLayer.width = canvas.width;
+    outsideStaticLayer.height = canvas.height;
+    const sctx = outsideStaticLayer.getContext('2d');
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sctx.clearRect(0, 0, width, height);
+
+    const o = layout.outside;
+    const { w, h } = layout;
+
+    // 1. Ferne Huegelkette
+    sctx.fillStyle = epal.farHill;
+    sctx.beginPath();
+    sctx.moveTo(0, h);
+    sctx.lineTo(0, o.horizonY - 22);
+    sctx.quadraticCurveTo(w * 0.22, o.horizonY - 66, w * 0.46, o.horizonY - 34);
+    sctx.quadraticCurveTo(w * 0.74, o.horizonY - 76, w, o.horizonY - 28);
+    sctx.lineTo(w, h);
+    sctx.closePath();
+    sctx.fill();
+
+    // 2. Mittlere Huegelkette
+    sctx.fillStyle = epal.midHill;
+    sctx.beginPath();
+    sctx.moveTo(0, h);
+    sctx.lineTo(0, o.horizonY - 6);
+    sctx.quadraticCurveTo(w * 0.28, o.horizonY - 34, w * 0.56, o.horizonY - 12);
+    sctx.quadraticCurveTo(w * 0.80, o.horizonY - 36, w, o.horizonY - 8);
+    sctx.lineTo(w, h);
+    sctx.closePath();
+    sctx.fill();
+
+    // 3. Kleine Dorfhaeuser am Fuss des Kirchhuegels
+    for (const hs of o.houses) {
+      const left = hs.cx - hs.w / 2;
+      const top = hs.y - hs.h;
+      sctx.fillStyle = hs.alt ? epal.houseWallAlt : epal.houseWall;
+      sctx.fillRect(left, top, hs.w, hs.h);
+      sctx.fillStyle = 'rgba(0,0,0,0.12)';
+      sctx.fillRect(left + hs.w * 0.62, top, hs.w * 0.38, hs.h);
+      // Schornstein
+      sctx.fillStyle = epal.wallDark;
+      sctx.fillRect(left + hs.w * 0.72, top - hs.roofH * 0.85, 5, hs.roofH * 0.7);
+      // Satteldach
+      sctx.fillStyle = hs.alt ? epal.houseRoofAlt : epal.houseRoof;
+      sctx.beginPath();
+      sctx.moveTo(left - 4, top + 1);
+      sctx.lineTo(hs.cx, top - hs.roofH);
+      sctx.lineTo(left + hs.w + 4, top + 1);
+      sctx.closePath();
+      sctx.fill();
+      // Fenster (leuchten abends/nachts warm, korrekt hinter Huegel/Baeumen)
+      const drawHouseWin = (wx, wy) => {
+        if (epal.villageGlow > 0.05) {
+          sctx.save();
+          sctx.fillStyle = epal.windowDark;
+          sctx.fillRect(wx, wy, 6, 7);
+          sctx.globalAlpha = epal.villageGlow;
+          sctx.fillStyle = epal.windowLit;
+          sctx.fillRect(wx, wy, 6, 7);
+          sctx.restore();
+        } else {
+          sctx.fillStyle = epal.windowDark;
+          sctx.fillRect(wx, wy, 6, 7);
+        }
+      };
+      if (hs.wins === 2) {
+        drawHouseWin(left + hs.w * 0.20, top + hs.h * 0.34);
+        drawHouseWin(left + hs.w * 0.60, top + hs.h * 0.34);
+      } else {
+        drawHouseWin(hs.cx - 3, top + hs.h * 0.34);
+      }
+    }
+
+    // 4. Vorderer Kirchhuegel
+    const hillGrad = sctx.createLinearGradient(0, o.towerBaseY - 24, 0, h);
+    hillGrad.addColorStop(0, epal.nearHill);
+    hillGrad.addColorStop(1, epal.nearHillShadow);
+    sctx.fillStyle = hillGrad;
+    sctx.beginPath();
+    sctx.moveTo(0, h);
+    sctx.lineTo(0, o.horizonY + 34);
+    sctx.quadraticCurveTo(w * 0.34, o.towerBaseY - 18, w * 0.56, o.towerBaseY - 14);
+    sctx.quadraticCurveTo(w * 0.80, o.towerBaseY + 6, w, o.horizonY + 38);
+    sctx.lineTo(w, h);
+    sctx.closePath();
+    sctx.fill();
+
+    // Heller Kiesweg zum Eingangsportal
+    sctx.fillStyle = epal.path;
+    sctx.beginPath();
+    sctx.moveTo(o.portal.x + 2, o.towerBaseY - 1);
+    sctx.quadraticCurveTo(o.towerCenterX - 6, (o.towerBaseY + h) * 0.5, o.towerCenterX - 28, h);
+    sctx.lineTo(o.towerCenterX + 18, h);
+    sctx.quadraticCurveTo(o.towerCenterX + 18, (o.towerBaseY + h) * 0.5, o.portal.x + o.portal.w - 2, o.towerBaseY - 1);
+    sctx.closePath();
+    sctx.fill();
+
+    // Niedrige Kirchhofmauer links & rechts vom Weg
+    const drawStoneWall = (x1, x2, y) => {
+      sctx.fillStyle = epal.courtyardWall;
+      sctx.fillRect(x1, y, x2 - x1, 10);
+      sctx.fillStyle = epal.quoin;
+      sctx.fillRect(x1, y, x2 - x1, 2.5);
+      sctx.fillStyle = 'rgba(0,0,0,0.16)';
+      sctx.fillRect(x1, y + 7.5, x2 - x1, 2.5);
+    };
+    drawStoneWall(0, o.towerCenterX - 24, o.towerBaseY + 18);
+    drawStoneWall(o.towerCenterX + 18, w, o.towerBaseY + 18);
+
+    // 5. Kirchenschiff (rechts am Turm angebaut)
+    const n = o.nave;
+    const naveGrad = sctx.createLinearGradient(n.x, n.y, n.x, n.baseY);
+    naveGrad.addColorStop(0, epal.wallLight);
+    naveGrad.addColorStop(1, epal.wallMid);
+    sctx.fillStyle = naveGrad;
+    sctx.fillRect(n.x, n.y, n.w, n.h);
+    // Rechte Seitenkante im Schatten
+    sctx.fillStyle = epal.wallDark;
+    sctx.fillRect(n.x + n.w - 10, n.y, 10, n.h);
+
+    // Strebepfeiler am Kirchenschiff
+    sctx.fillStyle = epal.wallMid;
+    for (const f of [0.06, 0.36, 0.64, 0.92]) {
+      const bx = n.x + n.w * f - 4;
+      sctx.fillRect(bx, n.y + 8, 8, n.h - 8);
+      sctx.fillStyle = epal.wallDark;
+      sctx.fillRect(bx + 5, n.y + 8, 3, n.h - 8);
+      sctx.fillStyle = epal.wallMid;
+    }
+
+    // Schieferdach des Kirchenschiffs
+    const naveRoofGrad = sctx.createLinearGradient(0, n.roofPeakY, 0, n.y + 4);
+    naveRoofGrad.addColorStop(0, epal.roofLight);
+    naveRoofGrad.addColorStop(1, epal.roofDark);
+    sctx.fillStyle = naveRoofGrad;
+    sctx.beginPath();
+    sctx.moveTo(n.x - 2, n.y + 3);
+    sctx.lineTo(n.x - 2, n.roofPeakY);
+    sctx.lineTo(n.x + n.w - 8, n.roofPeakY + 4);
+    sctx.lineTo(n.x + n.w + 7, n.y + 3);
+    sctx.closePath();
+    sctx.fill();
+    // Dachfirst-Linie
+    sctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    sctx.lineWidth = 2;
+    sctx.beginPath();
+    sctx.moveTo(n.x - 2, n.roofPeakY + 1);
+    sctx.lineTo(n.x + n.w - 8, n.roofPeakY + 5);
+    sctx.stroke();
+
+    // Grundformen der 3 gotischen Schiff-Fenster
+    for (const win of n.windows) {
+      tracePointedArch(sctx, win.cx - win.w / 2, win.top, win.w, win.bottom);
+      sctx.fillStyle = epal.windowDark;
+      sctx.fill();
+      sctx.lineWidth = 2;
+      sctx.strokeStyle = epal.wallDark;
+      sctx.stroke();
+    }
+
+    // 6. Massiver Kirchturm (plastik mit Licht- und Schattenseite)
+    const towerGrad = sctx.createLinearGradient(o.towerLeft, 0, o.towerRight, 0);
+    towerGrad.addColorStop(0, epal.wallLight);
+    towerGrad.addColorStop(0.58, epal.wallMid);
+    towerGrad.addColorStop(1, epal.wallDark);
+    sctx.fillStyle = towerGrad;
+    sctx.fillRect(o.towerLeft, o.eavesY, o.towerW, o.towerBaseY - o.eavesY);
+
+    // Dezente Naturstein-Fugen am Turm
+    sctx.strokeStyle = 'rgba(30, 22, 16, 0.14)';
+    sctx.lineWidth = 1;
+    sctx.beginPath();
+    for (let y = o.eavesY + 12; y < o.towerBaseY; y += 14) {
+      sctx.moveTo(o.towerLeft + 6, y);
+      sctx.lineTo(o.towerRight - 6, y);
+    }
+    sctx.stroke();
+
+    // Eckquader links und rechts
+    sctx.fillStyle = epal.quoin;
+    for (let y = o.eavesY + 6; y < o.towerBaseY - 8; y += 20) {
+      const qW = ((Math.round(y / 20) % 2) === 0) ? 9 : 6;
+      sctx.fillRect(o.towerLeft, y, qW, 11);
+      sctx.fillStyle = epal.wallDark;
+      sctx.fillRect(o.towerRight - qW, y, qW, 11);
+      sctx.fillStyle = epal.quoin;
+    }
+
+    // Gesimse unter Dach, Glockenstube und Uhr
+    for (const gy of [o.eavesY, o.belfryBottomY, o.clockY + o.clockR + 14]) {
+      sctx.fillStyle = epal.wallDark;
+      sctx.fillRect(o.towerLeft - 4, gy, o.towerW + 8, 6);
+      sctx.fillStyle = epal.quoin;
+      sctx.fillRect(o.towerLeft - 4, gy, o.towerW + 8, 2.2);
+    }
+
+    // Steiler spitzer Turmhelm (zweiflaechig schattiert)
+    sctx.fillStyle = epal.roofLight;
+    sctx.beginPath();
+    sctx.moveTo(o.towerCenterX, o.spireTipY);
+    sctx.lineTo(o.towerLeft - 9, o.eavesY + 4);
+    sctx.lineTo(o.towerCenterX + 4, o.eavesY + 4);
+    sctx.closePath();
+    sctx.fill();
+
+    sctx.fillStyle = epal.roofDark;
+    sctx.beginPath();
+    sctx.moveTo(o.towerCenterX, o.spireTipY);
+    sctx.lineTo(o.towerCenterX + 4, o.eavesY + 4);
+    sctx.lineTo(o.towerRight + 9, o.eavesY + 4);
+    sctx.closePath();
+    sctx.fill();
+
+    // Feine Lichtkante links am Helm
+    sctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    sctx.lineWidth = 1.6;
+    sctx.beginPath();
+    sctx.moveTo(o.towerCenterX, o.spireTipY + 2);
+    sctx.lineTo(o.towerLeft - 6, o.eavesY + 2);
+    sctx.stroke();
+
+    // Dunkle Vertiefungen der 3 Spitzbogen-Schallluken
+    for (const id of ['mid', 'big', 'small']) {
+      const a = o.arches[id];
+      tracePointedArch(sctx, a.x, a.top, a.w, a.bottom);
+      sctx.fillStyle = '#18130f';
+      sctx.fill();
+      sctx.lineWidth = 2.4;
+      sctx.strokeStyle = epal.quoin;
+      sctx.stroke();
+      sctx.lineWidth = 1.2;
+      sctx.strokeStyle = epal.wallDark;
+      sctx.stroke();
+      // Fensterbank
+      sctx.fillStyle = epal.quoin;
+      sctx.fillRect(a.x - 2, a.bottom - 1, a.w + 4, 3);
+    }
+
+    // Eingangsportal mit Bogenrahmen und Eichentuer
+    const p = o.portal;
+    tracePointedArch(sctx, p.x - 4, p.y - 4, p.w + 8, p.y + p.h);
+    sctx.fillStyle = epal.quoin;
+    sctx.fill();
+    tracePointedArch(sctx, p.x, p.y, p.w, p.y + p.h);
+    sctx.fillStyle = '#4e3018';
+    sctx.fill();
+    sctx.strokeStyle = '#2d1a0b';
+    sctx.lineWidth = 1.5;
+    sctx.stroke();
+    sctx.beginPath();
+    sctx.moveTo(p.x + p.w / 2, p.y + 4);
+    sctx.lineTo(p.x + p.w / 2, p.y + p.h);
+    sctx.stroke();
+
+    // 7. Baeume rund um Kirche und Kirchhof
+    for (const tr of o.trees) {
+      const s = tr.s;
+      sctx.fillStyle = epal.trunk;
+      sctx.fillRect(tr.x - 3 * s, tr.y - 12 * s, 6 * s, 18 * s);
+      if (tr.kind === 'pine') {
+        for (let tier = 0; tier < 3; tier += 1) {
+          const ty = tr.y - (10 + tier * 11) * s;
+          const tw = (16 - tier * 3.5) * s;
+          sctx.fillStyle = tier % 2 === 0 ? epal.treeDark : epal.treeLight;
+          sctx.beginPath();
+          sctx.moveTo(tr.x, ty - 17 * s);
+          sctx.lineTo(tr.x - tw, ty);
+          sctx.lineTo(tr.x + tw, ty);
+          sctx.closePath();
+          sctx.fill();
+        }
+      } else {
+        sctx.fillStyle = epal.treeDark;
+        sctx.beginPath();
+        sctx.arc(tr.x + 2 * s, tr.y - 18 * s, 15 * s, 0, TAU);
+        sctx.arc(tr.x - 8 * s, tr.y - 14 * s, 10 * s, 0, TAU);
+        sctx.arc(tr.x + 10 * s, tr.y - 13 * s, 10 * s, 0, TAU);
+        sctx.fill();
+        sctx.fillStyle = epal.treeLight;
+        sctx.beginPath();
+        sctx.arc(tr.x - 3 * s, tr.y - 22 * s, 10 * s, 0, TAU);
+        sctx.arc(tr.x - 9 * s, tr.y - 16 * s, 6 * s, 0, TAU);
+        sctx.fill();
+      }
+    }
+
+    outsideStaticLayerKey = key;
+    return outsideStaticLayer;
+  }
+
+  function drawOutsideSky(pal, epal) {
+    const { w, h } = layout;
+    const o = layout.outside;
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, o.horizonY);
+    skyGrad.addColorStop(0, pal.top);
+    skyGrad.addColorStop(0.60, pal.mid);
+    skyGrad.addColorStop(1, pal.bottom);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Zarter Horizont-Schimmer
+    const hGlow = ctx.createLinearGradient(0, o.horizonY - 90, 0, o.horizonY + 20);
+    hGlow.addColorStop(0, 'rgba(255,255,255,0)');
+    hGlow.addColorStop(1, epal.horizonGlow);
+    ctx.fillStyle = hGlow;
+    ctx.fillRect(0, o.horizonY - 90, w, 110);
+
+    if (state.timeOfDay === 'night') {
+      for (const [sx, sy, sr, ph] of OUTSIDE_STARS) {
+        const twinkle = 0.5 + 0.5 * Math.sin(state.time * 1.9 + ph);
+        ctx.fillStyle = `rgba(255, 248, 214, ${twinkle.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx * w, sy * o.horizonY, sr, 0, TAU);
+        ctx.fill();
+      }
+      const mx = w * 0.80;
+      const my = o.horizonY * 0.33;
+      const mHalo = ctx.createRadialGradient(mx, my, 8, mx, my, 58);
+      mHalo.addColorStop(0, 'rgba(254, 243, 199, 0.28)');
+      mHalo.addColorStop(0.55, 'rgba(254, 243, 199, 0.10)');
+      mHalo.addColorStop(1, 'rgba(254, 243, 199, 0)');
+      ctx.fillStyle = mHalo;
+      ctx.beginPath();
+      ctx.arc(mx, my, 58, 0, TAU);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(-0.42);
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.arc(0, 0, 20, 0.35 * Math.PI, 1.65 * Math.PI, false);
+      ctx.quadraticCurveTo(-8, 0, Math.cos(0.35 * Math.PI) * 20, Math.sin(0.35 * Math.PI) * 20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else {
+      const sx = w * 0.78;
+      const sy = o.horizonY * (state.timeOfDay === 'day' ? 0.24 : state.timeOfDay === 'morning' ? 0.54 : 0.62);
+      const halo = ctx.createRadialGradient(sx, sy, 10, sx, sy, 86);
+      halo.addColorStop(0, pal.sunColor);
+      halo.addColorStop(0.42, 'rgba(255, 228, 152, 0.36)');
+      halo.addColorStop(1, 'rgba(255, 228, 152, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 86, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = pal.sunColor;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 22, 0, TAU);
+      ctx.fill();
+    }
+
+    // Sanft ziehende Wolken ueber das ganze Panorama
+    const drawCloud = (cx, cy, s) => {
+      ctx.fillStyle = pal.cloudColor;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 14 * s, 0, TAU);
+      ctx.arc(cx + 15 * s, cy - 7 * s, 18 * s, 0, TAU);
+      ctx.arc(cx + 34 * s, cy - 2 * s, 14 * s, 0, TAU);
+      ctx.arc(cx + 46 * s, cy + 2 * s, 10 * s, 0, TAU);
+      ctx.fill();
+    };
+    const span = w + 180;
+    const baseDrift = state.time * (state.weather.wind ? 28 : 8);
+    drawCloud(-80 + ((baseDrift + 30) % span), o.horizonY * 0.24, 1.0);
+    drawCloud(-80 + ((baseDrift + w * 0.45) % span), o.horizonY * 0.38, 0.85);
+    drawCloud(-80 + ((baseDrift + w * 0.78) % span), o.horizonY * 0.18, 0.72);
+    drawCloud(-80 + ((baseDrift * 0.65 + w * 0.22) % span), o.horizonY * 0.50, 0.92);
+  }
+
+  function drawOutsideLights() {
+    const o = layout.outside;
+    const isDark = state.timeOfDay === 'evening' || state.timeOfDay === 'night';
+
+    // Kirchenschiff-Fenster & Portal-Laterne
+    const churchLit = state.lampOn || isDark;
+    if (churchLit) {
+      const alpha = state.lampOn ? 0.95 : 0.62;
+      for (const win of o.nave.windows) {
+        ctx.save();
+        ctx.globalAlpha *= alpha;
+        tracePointedArch(ctx, win.cx - win.w / 2, win.top, win.w, win.bottom);
+        ctx.fillStyle = '#fde68a';
+        ctx.fill();
+        ctx.restore();
+      }
+      const lx = o.portal.lanternX;
+      const ly = o.portal.lanternY;
+      const halo = ctx.createRadialGradient(lx, ly, 1, lx, ly, 18);
+      halo.addColorStop(0, 'rgba(255, 240, 175, 0.78)');
+      halo.addColorStop(1, 'rgba(255, 210, 110, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 18, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#fffbeb';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.2, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  function drawOutsideBelfry() {
+    const o = layout.outside;
+    const open = state.louverAnim;
+
+    for (const id of ['mid', 'big', 'small']) {
+      const a = o.arches[id];
+      const bell = state.bells[id];
+      const cx = a.x + a.w * 0.5;
+      const pivotY = a.top + a.h * 0.25;
+      const bellH = a.h * (id === 'big' ? 0.62 : 0.56);
+      const bellW = a.w * 0.86;
+
+      // Sanfter Lichtschein nach aussen bei eingeschalteter Turm-Laterne
+      if (state.lampOn) {
+        const glowR = a.w * (1.25 + open * 0.85);
+        const outGlow = ctx.createRadialGradient(cx, a.top + a.h * 0.55, 2, cx, a.top + a.h * 0.55, glowR);
+        outGlow.addColorStop(0, `rgba(255, 224, 128, ${(0.18 + open * 0.30).toFixed(2)})`);
+        outGlow.addColorStop(1, 'rgba(255, 204, 92, 0)');
+        ctx.fillStyle = outGlow;
+        ctx.beginPath();
+        ctx.arc(cx, a.top + a.h * 0.55, glowR, 0, TAU);
+        ctx.fill();
+      }
+
+      ctx.save();
+      tracePointedArch(ctx, a.x, a.top, a.w, a.bottom);
+      ctx.clip();
+
+      // Innenraum der Glockenstube
+      ctx.fillStyle = state.lampOn ? '#4a3519' : '#1b1510';
+      ctx.fillRect(a.x, a.top, a.w, a.h);
+      if (state.lampOn) {
+        const ig = ctx.createRadialGradient(cx, a.top + a.h * 0.35, 2, cx, a.top + a.h * 0.55, a.h * 0.72);
+        ig.addColorStop(0, 'rgba(255, 232, 150, 0.85)');
+        ig.addColorStop(1, 'rgba(130, 82, 26, 0.25)');
+        ctx.fillStyle = ig;
+        ctx.fillRect(a.x, a.top, a.w, a.h);
+      }
+
+      // Live schwingende Mini-Bronze-Glocke hinter den Schallluken
+      ctx.save();
+      ctx.translate(cx, pivotY);
+      ctx.rotate(bell.angle * 0.92);
+
+      // Jochbalken
+      ctx.fillStyle = '#5c381a';
+      ctx.fillRect(-bellW * 0.38, -3, bellW * 0.76, 5);
+
+      // Kloeppel
+      ctx.save();
+      ctx.translate(0, 3);
+      ctx.rotate(bell.clapperAngle);
+      ctx.strokeStyle = '#27272a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, bellH * 0.88);
+      ctx.stroke();
+      ctx.fillStyle = '#18181b';
+      ctx.beginPath();
+      ctx.arc(0, bellH * 0.88, Math.max(2.4, bellW * 0.12), 0, TAU);
+      ctx.fill();
+      ctx.restore();
+
+      // Glockenmantel
+      const hwTop = bellW * 0.22;
+      const hwMid = bellW * 0.34;
+      const hwLip = bellW * 0.48;
+      const lipY = bellH * 0.82;
+      const bGrad = ctx.createLinearGradient(-hwLip, 0, hwLip, 0);
+      bGrad.addColorStop(0, '#5a3811');
+      bGrad.addColorStop(0.35, '#f6d47d');
+      bGrad.addColorStop(0.70, '#b87d24');
+      bGrad.addColorStop(1, '#4b2d0d');
+      ctx.fillStyle = bGrad;
+      ctx.beginPath();
+      ctx.moveTo(-hwTop, 2);
+      ctx.bezierCurveTo(-hwMid, bellH * 0.26, -hwMid * 1.05, bellH * 0.56, -hwLip, lipY);
+      ctx.quadraticCurveTo(0, lipY + bellH * 0.08, hwLip, lipY);
+      ctx.bezierCurveTo(hwMid * 1.05, bellH * 0.56, hwMid, bellH * 0.26, hwTop, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#3b2409';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      if (bell.strikeFlash > 0.04) {
+        ctx.fillStyle = `rgba(255, 241, 168, ${(bell.strikeFlash * 0.55).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(0, lipY - 1, hwLip * 0.8, 3, 0, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Bewegliche Schallluken-Lamellen (bei offenen Luken freier Blick auf Glocken)
+      const slats = 6;
+      const slatTop = a.top + a.h * 0.14;
+      const slatArea = a.h * 0.86;
+      const step = slatArea / slats;
+      for (let i = 0; i < slats; i += 1) {
+        const sy = slatTop + i * step;
+        const slatH = step * (0.90 - open * 0.72);
+        ctx.fillStyle = i % 2 === 0 ? '#784c29' : '#653e20';
+        ctx.fillRect(a.x, sy, a.w, Math.max(1.8, slatH));
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawOutsideClock(epal) {
+    const { clockX, clockY, clockR } = layout.outside;
+    const flash = state.clock.flash;
+
+    if (flash > 0.02 || state.timeOfDay === 'night' || state.timeOfDay === 'evening') {
+      const glowAlpha = Math.max(flash * 0.45, state.timeOfDay === 'night' ? 0.26 : state.timeOfDay === 'evening' ? 0.14 : 0);
+      ctx.fillStyle = `rgba(253, 224, 71, ${glowAlpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(clockX, clockY, clockR + 7 + flash * 8, 0, TAU);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.arc(clockX, clockY + 2, clockR + 3.5, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = '#c8922f';
+    ctx.beginPath();
+    ctx.arc(clockX, clockY, clockR + 3.2, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = epal.dialBg;
+    ctx.beginPath();
+    ctx.arc(clockX, clockY, clockR, 0, TAU);
+    ctx.fill();
+
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * TAU - Math.PI / 2;
+      const major = i % 3 === 0;
+      ctx.strokeStyle = major ? '#2b211b' : '#786655';
+      ctx.lineWidth = major ? 2 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(clockX + Math.cos(a) * clockR * (major ? 0.70 : 0.80), clockY + Math.sin(a) * clockR * (major ? 0.70 : 0.80));
+      ctx.lineTo(clockX + Math.cos(a) * clockR * 0.91, clockY + Math.sin(a) * clockR * 0.91);
+      ctx.stroke();
+    }
+
+    const minuteFrac = state.clock.quarter / 4;
+    const minAngle = minuteFrac * TAU - Math.PI / 2;
+    const hourAngle = (((state.clock.hour % 12) + minuteFrac) / 12) * TAU - Math.PI / 2;
+
+    ctx.strokeStyle = '#2b211b';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(clockX, clockY);
+    ctx.lineTo(clockX + Math.cos(hourAngle) * clockR * 0.50, clockY + Math.sin(hourAngle) * clockR * 0.50);
+    ctx.stroke();
+
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(clockX, clockY);
+    ctx.lineTo(clockX + Math.cos(minAngle) * clockR * 0.72, clockY + Math.sin(minAngle) * clockR * 0.72);
+    ctx.stroke();
+
+    ctx.fillStyle = '#b45309';
+    ctx.beginPath();
+    ctx.arc(clockX, clockY, 2.2, 0, TAU);
+    ctx.fill();
+  }
+
+  function drawWeathervane() {
+    const o = layout.outside;
+    const tx = o.towerCenterX;
+    const tipY = o.spireTipY;
+
+    // Goldene Stange & Turmkugel
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tx, tipY + 3);
+    ctx.lineTo(tx, tipY - 24);
+    ctx.stroke();
+
+    // Kleiner Querarm (Kreuz)
+    ctx.beginPath();
+    ctx.moveTo(tx - 6, tipY - 12);
+    ctx.lineTo(tx + 6, tipY - 12);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fde047';
+    ctx.strokeStyle = '#a16207';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(tx, tipY - 2, 4.4, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Drehbarer Wetterhahn (3D-Skalierung via cos)
+    const gentleWind = Math.sin(state.time * 1.15) * 0.24;
+    const spinScale = Math.cos(state.weathervaneAngle + gentleWind);
+    const sx = Math.abs(spinScale) < 0.16 ? (spinScale >= 0 ? 0.16 : -0.16) : spinScale;
+    ctx.save();
+    ctx.translate(tx, tipY - 24);
+    ctx.scale(sx, 1);
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-9, 1);
+    ctx.lineTo(2, -4);
+    ctx.lineTo(8, -1);
+    ctx.lineTo(10, 2);
+    ctx.lineTo(1, 3);
+    ctx.lineTo(-9, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Kleiner Kamm
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(6.5, -3.5, 2, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawOutsideSoundRings() {
+    const o = layout.outside;
+    const maxSpread = Math.min(layout.w, layout.h) * 0.44;
+    const louverScale = 0.42 + 0.58 * state.louverAnim;
+
+    for (const ring of state.rings) {
+      const a = o.arches[ring.bellId] || o.arches.big;
+      const t = ring.age / ring.maxAge;
+      const alpha = (1 - t) * (0.44 + 0.30 * ring.strength) * louverScale;
+      const r = 14 + t * maxSpread * (0.68 + 0.32 * ring.strength);
+      const cx = a.x + a.w * 0.5;
+      const cy = a.top + a.h * 0.5;
+
+      ctx.strokeStyle = `rgba(254, 240, 138, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.2, (1 - t) * 3.8);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, TAU);
+      ctx.stroke();
+    }
+  }
+
+  function drawOutsideBirds() {
+    const o = layout.outside;
+    const { w, h } = layout;
+    for (const b of state.birds) {
+      // Vögel starten wirklich aus den 3 Schallluken und steigen faecherfoermig in den Himmel
+      const arch = o.arches[b.archId] || o.arches.big;
+      const startX = arch.x + arch.w * 0.5;
+      const startY = arch.top + arch.h * 0.45;
+      const vx = typeof b.outVx === 'number' ? b.outVx : 0.18;
+      const vy = typeof b.outVy === 'number' ? b.outVy : -0.18;
+      const bx = startX + vx * b.age * w;
+      const by = startY + vy * b.age * h + Math.sin(b.age * 3.4 + b.wingPhase * 0.25) * 7;
+      const flap = Math.sin(b.wingPhase) * 6 * b.scale;
+      ctx.strokeStyle = state.timeOfDay === 'night' ? '#cbd5e1' : '#1e293b';
+      ctx.lineWidth = 2.0 * b.scale;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx - 9 * b.scale, by + flap * 0.45);
+      ctx.quadraticCurveTo(bx - 3.5 * b.scale, by - 4 * b.scale - flap * 0.5, bx, by);
+      ctx.quadraticCurveTo(bx + 3.5 * b.scale, by - 4 * b.scale - flap * 0.5, bx + 9 * b.scale, by + flap * 0.45);
+      ctx.stroke();
+    }
+  }
+
+  function drawOutside(pal) {
+    const epal = EXTERIOR_PALETTES[state.timeOfDay] || EXTERIOR_PALETTES.day;
+    const o = layout.outside;
+    drawOutsideSky(pal, epal);
+    weatherRenderer.drawSkyEffects(ctx, state, width, height, o.horizonY, o.towerCenterX);
+    const layer = ensureOutsideStaticLayer(epal);
+    ctx.drawImage(layer, 0, 0, width, height);
+    weatherRenderer.drawSnowCaps(ctx, state, o);
+    drawOutsideLights();
+    drawOutsideBelfry();
+    drawOutsideClock(epal);
+    drawWeathervane();
+    drawOutsideSoundRings();
+    drawOutsideBirds();
+    weatherRenderer.drawForegroundEffects(ctx, state, width, height, o);
+  }
+
+  function drawInside(pal) {
     drawSkyAndLouvers(pal);
     const layer = ensureStaticLayer(pal);
     ctx.drawImage(layer, 0, 0, width, height);
@@ -1244,6 +2371,56 @@ export function createBellGame({
     drawSingleBell(layout.bells.big);
     drawSoundRings();
     drawTassels();
+  }
+
+  function draw() {
+    if (!layout) return;
+    const pal = SKY_PALETTES[state.timeOfDay] || SKY_PALETTES.day;
+    const va = state.viewAnim;
+    if (va <= 0.001) {
+      drawInside(pal);
+      return;
+    }
+    if (va >= 0.999) {
+      drawOutside(pal);
+      return;
+    }
+
+    // Sauberes Offscreen-Crossfade ohne Geisterbilder oder halbtransparente Einzelformen
+    ctx.save();
+    ctx.globalAlpha = 1;
+    const inScale = 1 + va * 0.05;
+    ctx.translate(width * 0.5, height * 0.5);
+    ctx.scale(inScale, inScale);
+    ctx.translate(-width * 0.5, -height * 0.5);
+    drawInside(pal);
+    ctx.restore();
+
+    if (!transitionCanvas) transitionCanvas = document.createElement('canvas');
+    if (transitionCanvas.width !== canvas.width || transitionCanvas.height !== canvas.height) {
+      transitionCanvas.width = canvas.width;
+      transitionCanvas.height = canvas.height;
+    }
+    const tctx = transitionCanvas.getContext('2d');
+    tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    tctx.clearRect(0, 0, width, height);
+
+    const prevCtx = ctx;
+    ctx = tctx;
+    try {
+      drawOutside(pal);
+    } finally {
+      ctx = prevCtx;
+    }
+
+    ctx.save();
+    ctx.globalAlpha = va;
+    const outScale = 1.05 - va * 0.05;
+    ctx.translate(width * 0.5, height * 0.5);
+    ctx.scale(outScale, outScale);
+    ctx.translate(-width * 0.5, -height * 0.5);
+    ctx.drawImage(transitionCanvas, 0, 0, width, height);
+    ctx.restore();
   }
 
   function dispatchEvents(events) {
@@ -1274,6 +2451,11 @@ export function createBellGame({
     for (const cr of events.creaks) {
       sound.playCreak(cr.intensity);
     }
+    if (events.thunderStrikes && events.thunderStrikes.length > 0) {
+      for (const th of events.thunderStrikes) {
+        sound.playThunder(th.intensity, th.delay);
+      }
+    }
     if (events.motorClicks.length > 0) {
       updateDockState();
     }
@@ -1293,6 +2475,7 @@ export function createBellGame({
     introWiggleTime += dt;
 
     const events = stepBellState(state, dt);
+    weatherRenderer.step(state, dt);
     dispatchEvents(events);
     draw();
     raf = requestAnimationFrame(frame);
@@ -1309,8 +2492,42 @@ export function createBellGame({
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
+  function hitTestOutside(pt) {
+    if (!layout?.outside) return null;
+    const o = layout.outside;
+    // 1. Aussen-Turmuhr
+    if (Math.hypot(pt.x - o.clockX, pt.y - o.clockY) <= o.clockR + 12) {
+      return { kind: 'clock' };
+    }
+    // 2. Wetterhahn / Turmspitze
+    if (Math.hypot(pt.x - o.vaneX, pt.y - o.vaneY) <= 32) {
+      return { kind: 'vane' };
+    }
+    // 3. Schallluken / Glockenstube (stoesst die jeweilige Glocke direkt an)
+    if (pt.y >= o.belfryTopY - 6 && pt.y <= o.belfryBottomY + 4 && pt.x >= o.towerLeft - 8 && pt.x <= o.towerRight + 8) {
+      for (const id of ['mid', 'big', 'small']) {
+        const a = o.arches[id];
+        if (pt.x >= a.x - 4 && pt.x <= a.x + a.w + 4) {
+          return { kind: 'bell', bellId: id };
+        }
+      }
+      return { kind: 'bell', bellId: 'big' };
+    }
+    // 4. Eingangsportal oder Kirchenschiff (Laterne umschalten)
+    const p = o.portal;
+    const n = o.nave;
+    if (
+      (pt.x >= p.x - 8 && pt.x <= p.x + p.w + 8 && pt.y >= p.y - 8 && pt.y <= p.y + p.h + 10) ||
+      (pt.x >= n.x && pt.x <= n.x + n.w && pt.y >= n.y && pt.y <= n.baseY)
+    ) {
+      return { kind: 'lamp' };
+    }
+    return null;
+  }
+
   function hitTest(pt) {
     if (!layout) return null;
+    if (state.view === 'outside') return hitTestOutside(pt);
     // 1. Turmuhr
     if (Math.hypot(pt.x - layout.clockX, pt.y - layout.clockY) <= layout.clockR + 14) {
       return { kind: 'clock' };
@@ -1371,6 +2588,31 @@ export function createBellGame({
       return;
     }
 
+    if (hit.kind === 'vane') {
+      const res = bellAction(state, { type: 'spinWeathervane' });
+      if (res.ok) {
+        sound.playSwitch(true);
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', {
+          action: 'spinWeathervane',
+          birdsSpawned: res.birdsSpawned,
+        });
+      }
+      return;
+    }
+
+    if (hit.kind === 'lamp') {
+      const res = bellAction(state, { type: 'toggleLamp' });
+      if (res.ok) {
+        sound.playSwitch(res.lampOn);
+        savePrefs(state);
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', { action: 'toggleLamp', lampOn: res.lampOn });
+        updateTopButtons();
+      }
+      return;
+    }
+
     activeDrag = {
       pointerId: event.pointerId,
       kind: hit.kind,
@@ -1417,10 +2659,42 @@ export function createBellGame({
   canvas.addEventListener('pointercancel', endPointer);
 
   closeBtn.addEventListener('click', () => closeGame());
+  if (weatherToggleBtn) {
+    weatherToggleBtn.addEventListener('click', () => {
+      sound.resume();
+      const res = bellAction(state, { type: 'toggleWeatherPanel' });
+      if (res.ok) {
+        sound.playSwitch(res.weatherOpen);
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', {
+          action: 'toggleWeatherPanel',
+          weatherOpen: res.weatherOpen,
+        });
+      }
+      renderWeatherPanel();
+    });
+  }
+  if (viewBtn) {
+    viewBtn.addEventListener('click', () => {
+      sound.resume();
+      const res = bellAction(state, { type: 'toggleView' });
+      if (res.ok) {
+        sound.playSwitch(res.view === 'outside');
+        savePrefs(state);
+        diagnostics?.incrementStat('bell', 'actions');
+        diagnostics?.recordEvent('bell', 'action', {
+          action: 'toggleView',
+          view: res.view,
+        });
+        updateTopButtons();
+      }
+    });
+  }
   timeBtn.addEventListener('click', () => {
     sound.resume();
     bellAction(state, { type: 'cycleTimeOfDay' });
     staticLayerKey = '';
+    outsideStaticLayerKey = '';
     sound.playSwitch(true);
     savePrefs(state);
     diagnostics?.incrementStat('bell', 'actions');
@@ -1467,11 +2741,15 @@ export function createBellGame({
       louversOpen: state.louversOpen,
     });
     root.classList.remove('hidden');
+    // Akustik-Zustand VOR resume() setzen, damit setup() sofort korrekt startet
     sound.setMuted(isMuted());
-    sound.resume();
     sound.setLouvers(state.louversOpen);
+    sound.setView(state.view);
+    sound.setWeather(state.weather);
+    sound.resume();
     updateTopButtons();
     renderDock();
+    renderWeatherPanel();
     resize();
     if (!ignoringBackPop && !history.state?.bellGame) {
       history.pushState({ bellGame: true }, '');
@@ -1524,10 +2802,16 @@ export function createBellGame({
     isOpen: () => open,
     getDebugState: () => ({
       open,
+      view: state.view,
+      viewAnim: Number(state.viewAnim.toFixed(2)),
       timeOfDay: state.timeOfDay,
       lampOn: state.lampOn,
       louversOpen: state.louversOpen,
+      weather: { ...state.weather },
+      weatherOpen: state.weatherOpen,
+      snowCover: Number(state.snowCover.toFixed(2)),
       fullPealActive: state.fullPealActive,
+      weathervaneAngle: Number(state.weathervaneAngle.toFixed(2)),
       clock: { hour: state.clock.hour, quarter: state.clock.quarter },
       bells: Object.fromEntries(
         BELLS.map((s) => [
@@ -1547,6 +2831,17 @@ export function createBellGame({
             ropes: Object.fromEntries(
               BELLS.map((s) => [s.id, { x: layout.bells[s.id].ropeX, y: layout.bells[s.id].ropeBottomY }])
             ),
+            outside: layout.outside
+              ? {
+                  clock: { x: layout.outside.clockX, y: layout.outside.clockY },
+                  vane: { x: layout.outside.vaneX, y: layout.outside.vaneY },
+                  belfry: { x: layout.outside.towerCenterX, y: layout.outside.belfryCenterY },
+                  portal: {
+                    x: layout.outside.portal.x + layout.outside.portal.w / 2,
+                    y: layout.outside.portal.y + layout.outside.portal.h / 2,
+                  },
+                }
+              : null,
           }
         : null,
     }),

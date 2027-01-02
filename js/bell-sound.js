@@ -79,10 +79,32 @@ export function createBellSound(options = {}) {
   let noiseBuffer = null;
   let muted = false;
   let louversOpen = true;
+  let view = 'inside';
+  let weather = { rain: false, wind: false, hail: false, snow: false };
+  let weatherLoopsReady = false;
+  let rainGain = null;
+  let rainFilter = null;
+  let windGain = null;
+  let hailGain = null;
+  let weatherLoopTargets = { rain: 0, wind: 0, hail: 0 };
+  let thunderCount = 0;
   let lastCreak = 0;
   let activeVoices = [];
   let prunedCount = 0;
   let totalNodesStopped = 0;
+
+  function getAcousticParams() {
+    if (view === 'outside') {
+      if (louversOpen) {
+        return { freq: 2800, lGain: 0.84, dry: 0.34, wet: 0.66 };
+      }
+      return { freq: 1200, lGain: 0.62, dry: 0.30, wet: 0.64 };
+    }
+    if (louversOpen) {
+      return { freq: 9500, lGain: 1.0, dry: 0.64, wet: 0.36 };
+    }
+    return { freq: 2100, lGain: 0.78, dry: 0.64, wet: 0.36 };
+  }
 
   function setup() {
     const AudioCtx =
@@ -91,19 +113,20 @@ export function createBellSound(options = {}) {
     if (ctx || !AudioCtx) return;
     ctx = new AudioCtx();
 
+    const ac = getAcousticParams();
     louverFilter = ctx.createBiquadFilter();
     louverFilter.type = 'lowpass';
     louverFilter.Q.value = 0.65;
-    louverFilter.frequency.value = louversOpen ? 9500 : 2100;
+    louverFilter.frequency.value = ac.freq;
 
     louverGain = ctx.createGain();
-    louverGain.gain.value = louversOpen ? 1.0 : 0.78;
+    louverGain.gain.value = ac.lGain;
 
     dryGain = ctx.createGain();
-    dryGain.gain.value = 0.64;
+    dryGain.gain.value = ac.dry;
 
     wetGain = ctx.createGain();
-    wetGain.gain.value = 0.36;
+    wetGain.gain.value = ac.wet;
 
     convolver = ctx.createConvolver();
     convolver.buffer = createTowerImpulse(ctx, IR_SECONDS);
@@ -134,13 +157,103 @@ export function createBellSound(options = {}) {
     noiseBuffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 1.2), ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
     for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+
+    ensureWeatherLoops();
+    applyWeatherLoops();
   }
 
-  function applyLouvers() {
-    if (!ctx || !louverFilter || !louverGain) return;
+  function ensureWeatherLoops() {
+    if (weatherLoopsReady || !ctx || !noiseBuffer || !master) return;
+    weatherLoopsReady = true;
+
+    const makeLoopSource = () => {
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = true;
+      return src;
+    };
+
+    // Regen-Loop
+    const rainSrc = makeLoopSource();
+    const rainBp = ctx.createBiquadFilter();
+    rainBp.type = 'bandpass';
+    rainBp.frequency.value = 1150;
+    rainBp.Q.value = 0.6;
+    rainFilter = ctx.createBiquadFilter();
+    rainFilter.type = 'lowpass';
+    rainFilter.frequency.value = view === 'outside' ? 3200 : 1100;
+    rainGain = ctx.createGain();
+    rainGain.gain.value = 0;
+    rainSrc.connect(rainBp).connect(rainFilter).connect(rainGain).connect(master);
+    rainSrc.start();
+
+    // Wind-/Sturm-Loop mit langsam wanderndem Heulen
+    const windSrc = makeLoopSource();
+    const windBp = ctx.createBiquadFilter();
+    windBp.type = 'bandpass';
+    windBp.frequency.value = 340;
+    windBp.Q.value = 2.4;
+    if (typeof ctx.createOscillator === 'function') {
+      const windLfo = ctx.createOscillator();
+      windLfo.type = 'sine';
+      windLfo.frequency.value = 0.18;
+      const windLfoDepth = ctx.createGain();
+      windLfoDepth.gain.value = 140;
+      windLfo.connect(windLfoDepth).connect(windBp.frequency);
+      windLfo.start();
+    }
+    windGain = ctx.createGain();
+    windGain.gain.value = 0;
+    windSrc.connect(windBp).connect(windGain).connect(master);
+    windSrc.start();
+
+    // Hagel-Prasseln
+    const hailSrc = makeLoopSource();
+    const hailBp = ctx.createBiquadFilter();
+    hailBp.type = 'bandpass';
+    hailBp.frequency.value = 2400;
+    hailBp.Q.value = 1.4;
+    hailGain = ctx.createGain();
+    hailGain.gain.value = 0;
+    if (typeof ctx.createOscillator === 'function') {
+      const hailLfo = ctx.createOscillator();
+      hailLfo.type = 'triangle';
+      hailLfo.frequency.value = 14;
+      const hailLfoDepth = ctx.createGain();
+      hailLfoDepth.gain.value = 0.012;
+      hailLfo.connect(hailLfoDepth).connect(hailGain.gain);
+      hailLfo.start();
+    }
+    hailSrc.connect(hailBp).connect(hailGain).connect(master);
+    hailSrc.start();
+  }
+
+  function applyWeatherLoops() {
+    const out = view === 'outside';
+    const openScale = louversOpen ? 1.0 : 0.65;
+    const rainTarget = weather.rain ? (out ? 0.075 : 0.035 * openScale) : 0;
+    const windTarget = weather.wind ? (out ? 0.065 : 0.025 * openScale) : 0;
+    const hailTarget = weather.hail ? (out ? 0.045 : 0.020 * openScale) : 0;
+    weatherLoopTargets = { rain: rainTarget, wind: windTarget, hail: hailTarget };
+
+    if (!ctx || !weatherLoopsReady) return;
     const now = ctx.currentTime;
-    louverFilter.frequency.setTargetAtTime(louversOpen ? 9500 : 2100, now, 0.08);
-    louverGain.gain.setTargetAtTime(louversOpen ? 1.0 : 0.78, now, 0.08);
+    rainGain?.gain?.setTargetAtTime(rainTarget, now, 0.25);
+    windGain?.gain?.setTargetAtTime(windTarget, now, 0.25);
+    hailGain?.gain?.setTargetAtTime(hailTarget, now, 0.22);
+    rainFilter?.frequency?.setTargetAtTime(out ? 3200 : louversOpen ? 1400 : 880, now, 0.16);
+  }
+
+  function applyAcoustics() {
+    if (!ctx || !louverFilter || !louverGain || !dryGain || !wetGain) return;
+    const now = ctx.currentTime;
+    const ac = getAcousticParams();
+    const tc = view === 'inside' ? 0.08 : 0.09;
+    louverFilter.frequency.setTargetAtTime(ac.freq, now, tc);
+    louverGain.gain.setTargetAtTime(ac.lGain, now, tc);
+    dryGain.gain.setTargetAtTime(ac.dry, now, tc);
+    wetGain.gain.setTargetAtTime(ac.wet, now, tc);
+    applyWeatherLoops();
   }
 
   function setMuted(nextMuted) {
@@ -151,8 +264,62 @@ export function createBellSound(options = {}) {
   }
 
   function setLouvers(open) {
-    louversOpen = Boolean(open);
-    applyLouvers();
+    const next = Boolean(open);
+    if (next === louversOpen) return;
+    louversOpen = next;
+    applyAcoustics();
+  }
+
+  function setView(nextView) {
+    const next = nextView === 'outside' ? 'outside' : 'inside';
+    if (next === view) return;
+    view = next;
+    applyAcoustics();
+  }
+
+  function setWeather(nextWeather = {}) {
+    weather = {
+      rain: Boolean(nextWeather.rain),
+      wind: Boolean(nextWeather.wind),
+      hail: Boolean(nextWeather.hail),
+      snow: Boolean(nextWeather.snow),
+    };
+    applyWeatherLoops();
+  }
+
+  function playThunder(intensity = 0.8, delay = 0.45) {
+    if (muted || !ctx || !noiseBuffer || !master) return;
+    const t0 = ctx.currentTime + Math.max(0, Number(delay) || 0);
+    const scale = Math.max(0.25, Math.min(1.0, Number(intensity) || 0.8));
+    const viewFactor = view === 'outside' ? 1.0 : 0.55;
+    thunderCount += 1;
+
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(185, t0);
+    lp.frequency.exponentialRampToValueAtTime(55, t0 + 2.6);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.22 * scale * viewFactor, t0 + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.8);
+    src.connect(lp).connect(g).connect(master);
+    src.start(t0);
+    src.stop(t0 + 2.85);
+
+    const rumble = ctx.createOscillator();
+    rumble.type = 'sine';
+    rumble.frequency.setValueAtTime(62, t0);
+    rumble.frequency.exponentialRampToValueAtTime(34, t0 + 2.2);
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.0001, t0);
+    rg.gain.exponentialRampToValueAtTime(0.16 * scale * viewFactor, t0 + 0.10);
+    rg.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.35);
+    rumble.connect(rg).connect(master);
+    rumble.start(t0);
+    rumble.stop(t0 + 2.4);
   }
 
   function resume() {
@@ -322,6 +489,7 @@ export function createBellSound(options = {}) {
     }
 
     // Physischer Klöppel-/Hammer-Anschlag: metallischer Burst + kurzer Klick
+    const strikeSoften = view === 'outside' ? 0.38 : 1.0;
     if (noiseBuffer) {
       const noise = ctx.createBufferSource();
       noise.buffer = noiseBuffer;
@@ -331,7 +499,7 @@ export function createBellSound(options = {}) {
       bp.Q.value = isHammer ? 4.2 : 3.2;
       const ng = ctx.createGain();
       const burstDur = isHammer ? 0.028 : 0.042;
-      const burstAmp = (isHammer ? 0.24 : 0.16) * Math.pow(s, 1.3);
+      const burstAmp = (isHammer ? 0.24 : 0.16) * Math.pow(s, 1.3) * strikeSoften;
       ng.gain.setValueAtTime(0.0001, now);
       ng.gain.exponentialRampToValueAtTime(burstAmp, now + 0.003);
       ng.gain.exponentialRampToValueAtTime(0.0001, now + burstDur);
@@ -349,7 +517,7 @@ export function createBellSound(options = {}) {
     thump.frequency.exponentialRampToValueAtTime(68, now + 0.068);
     const tg = ctx.createGain();
     tg.gain.setValueAtTime(0.0001, now);
-    tg.gain.exponentialRampToValueAtTime((isHammer ? 0.20 : 0.26) * s, now + 0.004);
+    tg.gain.exponentialRampToValueAtTime((isHammer ? 0.20 : 0.26) * s * strikeSoften, now + 0.004);
     tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
     thump.connect(tg).connect(voiceGain);
     thump.start(now);
@@ -363,7 +531,7 @@ export function createBellSound(options = {}) {
       click.frequency.setValueAtTime(freq * 4.8, now);
       const cg = ctx.createGain();
       cg.gain.setValueAtTime(0.0001, now);
-      cg.gain.exponentialRampToValueAtTime(0.11 * s, now + 0.002);
+      cg.gain.exponentialRampToValueAtTime(0.11 * s * strikeSoften, now + 0.002);
       cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.024);
       click.connect(cg).connect(voiceGain);
       click.start(now);
@@ -391,7 +559,7 @@ export function createBellSound(options = {}) {
   }
 
   function playRopePull() {
-    if (muted || !ctx || !noiseBuffer || !master) return;
+    if (muted || view === 'outside' || !ctx || !noiseBuffer || !master) return;
     const now = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
@@ -410,7 +578,7 @@ export function createBellSound(options = {}) {
   }
 
   function playCreak(intensity = 0.5) {
-    if (muted || !ctx || !master) return;
+    if (muted || view === 'outside' || !ctx || !master) return;
     const now = ctx.currentTime;
     if (now - lastCreak < 0.45) return;
     lastCreak = now;
@@ -452,7 +620,12 @@ export function createBellSound(options = {}) {
       state: ctx ? ctx.state : 'uninitialized',
       muted,
       louversOpen,
+      view,
+      weatherLoops: { ...weatherLoopTargets },
+      thunderCount,
       filterFreq: louverFilter ? louverFilter.frequency.value : null,
+      dryGain: dryGain ? Number(dryGain.gain.value.toFixed(3)) : null,
+      wetGain: wetGain ? Number(wetGain.gain.value.toFixed(3)) : null,
       convolverChannels: convolver?.buffer ? convolver.buffer.numberOfChannels : 0,
       convolverDuration: convolver?.buffer ? Number(convolver.buffer.duration.toFixed(2)) : 0,
       activeVoices: ctx ? activeVoices.filter((v) => v.endAt > ctx.currentTime).length : 0,
@@ -468,6 +641,9 @@ export function createBellSound(options = {}) {
     suspend,
     setMuted,
     setLouvers,
+    setView,
+    setWeather,
+    playThunder,
     playStrike,
     playSwitch,
     playRopePull,

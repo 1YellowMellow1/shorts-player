@@ -499,6 +499,7 @@
                 </svg>
               </button>
               <div class="bell-top-actions">
+                <button type="button" class="game-round-btn" id="bell-view" aria-label="Turm von außen ansehen" aria-pressed="false"></button>
                 <button type="button" class="game-round-btn" id="bell-time" aria-label="Tageszeit wechseln"></button>
                 <button type="button" class="game-round-btn" id="bell-lamp" aria-label="Turm-Laterne einschalten" aria-pressed="false">
                   <svg viewBox="0 0 24 24" class="bell-top-svg" aria-hidden="true">
@@ -524,6 +525,8 @@
             </div>
             <div class="bell-stage" id="bell-stage">
               <canvas id="bell-canvas" aria-label="Glockenstube mit drei Kirchenglocken"></canvas>
+              <button type="button" class="game-round-btn bell-weather-toggle hidden" id="bell-weather-toggle" aria-label="Wetter auswählen" aria-pressed="false"></button>
+              <div class="bell-weather-panel hidden" id="bell-weather-panel" role="region" aria-label="Wetter-Steuerung"></div>
             </div>
             <div class="bell-dock" id="bell-dock"></div>
           </section>

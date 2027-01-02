@@ -6,6 +6,16 @@
 
 export const FIXED_DT = 1 / 60;
 export const TIMES_OF_DAY = ['morning', 'day', 'evening', 'night'];
+export const VIEWS = ['inside', 'outside'];
+export const WEATHER_TYPES = ['clouds', 'rain', 'storm', 'snow', 'hail', 'wind', 'fog', 'rainbow'];
+
+export function normalizeWeather(savedWeather = {}) {
+  const out = {};
+  for (const id of WEATHER_TYPES) {
+    out[id] = Boolean(savedWeather && typeof savedWeather === 'object' && savedWeather[id]);
+  }
+  return out;
+}
 
 export const BELLS = [
   {
@@ -92,6 +102,9 @@ export function createBellState(saved = {}) {
   const timeOfDay = TIMES_OF_DAY.includes(saved.timeOfDay) ? saved.timeOfDay : 'day';
   const louversOpen = saved.louversOpen !== false;
   const lampOn = Boolean(saved.lampOn ?? false);
+  const view = VIEWS.includes(saved.view) ? saved.view : 'inside';
+  const weather = normalizeWeather(saved.weather);
+  const darkTarget = weather.storm ? 1 : (weather.rain || weather.hail) ? 0.65 : weather.clouds ? 0.42 : 0;
 
   return {
     bells: Object.fromEntries(BELLS.map((spec) => [spec.id, createSingleBellState(spec)])),
@@ -104,6 +117,17 @@ export function createBellState(saved = {}) {
     lampOn,
     louversOpen,
     louverAnim: louversOpen ? 1 : 0,
+    view,
+    viewAnim: view === 'outside' ? 1 : 0,
+    weather,
+    weatherOpen: false,
+    lightning: { flash: 0, timer: 1.4, boltSeed: 1, xFrac: 0.24 },
+    snowCover: weather.snow ? 1 : 0,
+    fogAnim: weather.fog ? 1 : 0,
+    rainbowAnim: weather.rainbow ? 1 : 0,
+    stormDarkAnim: darkTarget,
+    weathervaneAngle: 0,
+    weathervaneVel: 0,
     time: 0,
     birdCooldown: 0,
     birds: [],
@@ -118,6 +142,9 @@ function updateFullPealFlag(state) {
 }
 
 function spawnBirds(state) {
+  const archIds = ['mid', 'big', 'small', 'big'];
+  const outVxs = [-0.20, 0.16, 0.26, -0.10];
+  const outVys = [-0.15, -0.22, -0.17, -0.26];
   const birds = [];
   for (let i = 0; i < 4; i += 1) {
     birds.push({
@@ -125,6 +152,9 @@ function spawnBirds(state) {
       y: 0.22 + (i % 3) * 0.065 + (i === 3 ? 0.02 : 0),
       vx: 0.24 + (i % 2) * 0.04,
       vy: -0.025 + (i % 3) * 0.014,
+      archId: archIds[i],
+      outVx: outVxs[i],
+      outVy: outVys[i],
       wingPhase: i * 1.4,
       scale: 0.85 + (i % 3) * 0.14,
       age: 0,
@@ -263,6 +293,57 @@ export function bellAction(state, action) {
       if (swinging) spawnBirds(state);
     }
     return { ok: true, louversOpen: state.louversOpen };
+  }
+
+  if (action.type === 'toggleView') {
+    state.view = state.view === 'outside' ? 'inside' : 'outside';
+    if (state.view === 'inside') state.weatherOpen = false;
+    return { ok: true, view: state.view };
+  }
+
+  if (action.type === 'setView') {
+    if (!VIEWS.includes(action.view)) return { ok: false };
+    state.view = action.view;
+    if (state.view === 'inside') state.weatherOpen = false;
+    return { ok: true, view: state.view };
+  }
+
+  if (action.type === 'toggleWeather') {
+    if (!WEATHER_TYPES.includes(action.id)) return { ok: false };
+    state.weather[action.id] = !state.weather[action.id];
+    if (action.id === 'storm' && state.weather.storm) {
+      state.lightning.timer = 0.25;
+    }
+    if (action.id === 'storm' && !state.weather.storm) {
+      state.lightning.flash = Math.min(state.lightning.flash, 0.2);
+    }
+    const anyActive = WEATHER_TYPES.some((id) => state.weather[id]);
+    return { ok: true, id: action.id, active: state.weather[action.id], anyActive };
+  }
+
+  if (action.type === 'clearWeather') {
+    for (const id of WEATHER_TYPES) state.weather[id] = false;
+    state.lightning.flash = 0;
+    return { ok: true };
+  }
+
+  if (action.type === 'toggleWeatherPanel') {
+    if (state.view !== 'outside') {
+      state.weatherOpen = false;
+      return { ok: false, weatherOpen: false };
+    }
+    state.weatherOpen = !state.weatherOpen;
+    return { ok: true, weatherOpen: state.weatherOpen };
+  }
+
+  if (action.type === 'spinWeathervane') {
+    state.weathervaneVel = clamp(state.weathervaneVel + 7.5, -18, 18);
+    let birdsSpawned = false;
+    if (state.birdCooldown <= 0) {
+      spawnBirds(state);
+      birdsSpawned = true;
+    }
+    return { ok: true, birdsSpawned };
   }
 
   return { ok: false };
@@ -438,6 +519,61 @@ function stepSingle(state, dt, events) {
   const targetLouver = state.louversOpen ? 1 : 0;
   state.louverAnim += (targetLouver - state.louverAnim) * Math.min(1, dt * 6.5);
 
+  // Ansicht weich überblenden
+  const targetView = state.view === 'outside' ? 1 : 0;
+  state.viewAnim += (targetView - state.viewAnim) * Math.min(1, dt * 8.5);
+  if (Math.abs(targetView - state.viewAnim) < 0.002) state.viewAnim = targetView;
+
+  // Wetterhahn ausdrehen lassen (bei Sturm dauerhaft angetrieben)
+  if (state.weather.wind) {
+    state.weathervaneVel += (2.8 + Math.sin(state.time * 2.1) * 1.6) * dt;
+    state.weathervaneVel = clamp(state.weathervaneVel, -18, 18);
+  }
+  state.weathervaneVel *= Math.exp(-2.6 * dt);
+  state.weathervaneAngle += state.weathervaneVel * dt;
+
+  // Weiche Wetter-Uebergaenge
+  if (state.weather.snow) {
+    state.snowCover = Math.min(1, state.snowCover + dt * 0.22);
+  } else {
+    state.snowCover = Math.max(0, state.snowCover - dt * 0.35);
+  }
+  const targetFog = state.weather.fog ? 1 : 0;
+  state.fogAnim += (targetFog - state.fogAnim) * Math.min(1, dt * 1.4);
+  if (Math.abs(targetFog - state.fogAnim) < 0.004) state.fogAnim = targetFog;
+
+  const targetRainbow = state.weather.rainbow ? 1 : 0;
+  state.rainbowAnim += (targetRainbow - state.rainbowAnim) * Math.min(1, dt * 1.6);
+  if (Math.abs(targetRainbow - state.rainbowAnim) < 0.004) state.rainbowAnim = targetRainbow;
+
+  const targetDark = state.weather.storm
+    ? 1
+    : state.weather.rain || state.weather.hail
+      ? 0.65
+      : state.weather.clouds
+        ? 0.42
+        : 0;
+  state.stormDarkAnim += (targetDark - state.stormDarkAnim) * Math.min(1, dt * 1.8);
+  if (Math.abs(targetDark - state.stormDarkAnim) < 0.004) state.stormDarkAnim = targetDark;
+
+  // Gewitter-Blitze und zeitversetzter Donner
+  if (state.weather.storm) {
+    state.lightning.flash = Math.max(0, state.lightning.flash - dt * 3.8);
+    state.lightning.timer -= dt;
+    if (state.lightning.timer <= 0) {
+      state.lightning.boltSeed += 1;
+      state.lightning.flash = 1.0;
+      state.lightning.xFrac = 0.14 + ((state.lightning.boltSeed * 37) % 72) / 100;
+      state.lightning.timer = 3.2 + ((state.lightning.boltSeed * 19) % 45) / 10;
+      events.thunderStrikes.push({
+        delay: 0.35 + ((state.lightning.boltSeed * 13) % 45) / 100,
+        intensity: 0.72 + ((state.lightning.boltSeed * 7) % 28) / 100,
+      });
+    }
+  } else {
+    state.lightning.flash = Math.max(0, state.lightning.flash - dt * 4.5);
+  }
+
   // Schallwellen-Ringe altern lassen
   if (state.rings.length > 0) {
     const alive = [];
@@ -469,6 +605,7 @@ export function stepBellState(state, rawDt) {
     hammerStrikes: [],
     creaks: [],
     motorClicks: [],
+    thunderStrikes: [],
     birdsSpawned: false,
   };
   let remaining = dtTotal;
